@@ -1,0 +1,119 @@
+# 单个工作流文件：自愈 wrapper + 构建 + 上传 + 发版，全部自动
+name: Build MT Plugin
+
+on:
+  push:
+    branches: [main, master]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-34 build-tools;34.0.0
+
+      # ---- 自愈：wrapper 缺失或损坏时自动补齐并回推仓库 ----
+      - name: Ensure gradle wrapper
+        shell: bash
+        run: |
+          ok=yes
+          if [ ! -f gradlew ] || [ ! -s gradle/wrapper/gradle-wrapper.jar ]; then ok=no; fi
+          if [ "$ok" = "yes" ] && ! bash -n gradlew 2>/dev/null; then ok=no; fi
+          if [ "$ok" = "no" ]; then
+            echo "wrapper missing/broken, regenerating..."
+            curl -sSL -o /tmp/g.zip https://services.gradle.org/distributions/gradle-8.9-bin.zip
+            unzip -q /tmp/g.zip -d /opt/g
+            /opt/g/gradle-8.9/bin/gradle wrapper --gradle-version 8.9 --no-daemon
+            chmod +x gradlew
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A gradlew gradle/wrapper || true
+            git commit -m "chore: restore gradle wrapper" || true
+            git push || true
+          fi
+          echo "wrapper ok=$ok"
+
+      - name: Build plugin (debug mtp)
+        id: dbg
+        continue-on-error: true
+        shell: bash
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:packageDebugMtp --stacktrace --no-daemon --offline 2>&1 | tee /tmp/dbg.log || \
+          ./gradlew :app:packageDebugMtp --stacktrace --no-daemon 2>&1 | tee /tmp/dbg.log
+
+      - name: Build plugin (release mtp)
+        if: startsWith(github.ref, 'refs/tags/v')
+        continue-on-error: true
+        shell: bash
+        run: ./gradlew :app:packageReleaseMtp --stacktrace --no-daemon 2>&1 | tee /tmp/rel.log
+
+      # 失败时把关键错误行提炼到 Summary，手机上不用翻长日志
+      - name: Diagnose
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## 构建诊断"
+            echo
+            if [ "${{ steps.dbg.outcome }}" = "failure" ]; then
+              echo "### 关键错误行（前 40 条）"
+              grep -nE "What went wrong|FAILURE:|Caused by:|error:|cannot find symbol|Could (not|not find)|Couldn't|Execution failed|A problem occurred|\.java:[0-9]+:" /tmp/dbg.log 2>/dev/null \
+                | grep -vE "^\s*at (org|java|net|com\.google|kotlin)" \
+                | head -40 | sed 's/^/- /'
+            else
+              echo "debug 构建通过 ✅"
+            fi
+            echo
+            echo "### 产物"
+            find app/build/outputs -type f \( -name "*.mtp" -o -name "*.jar" \) 2>/dev/null | head -20 | sed 's/^/- /'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect mtp
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p dist
+          find app/build/outputs -name "*.mtp" -exec cp -v {} dist/ \; || true
+          # 兜底：没产出 mtp 时把 jar 也带上，便于排查
+          if [ -z "$(ls -A dist 2>/dev/null)" ]; then
+            find app/build/libs -name "*.jar" -exec cp -v {} dist/ \; || true
+          fi
+          ls -l dist || true
+
+      - name: Upload mtp artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mt-git-plugin-mtp
+          path: dist/*
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
