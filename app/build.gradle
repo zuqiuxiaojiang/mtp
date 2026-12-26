@@ -38,17 +38,15 @@ android {
 }
 
 dependencies {
-    // MT 插件 API：官方仓库为 https://maven.bin.mt2.cn（仅编译期）
-    compileOnly "bin.mt:mt-plugin-api:3.0.0-alpha7"
+    // MT 插件 API：公开 Maven 仓库没有，改由本地 stub（app/src/main/java/bin/mt/plugin/api）提供
+    // compileOnly "bin.mt:mt-plugin-api:3.0.0-alpha7"
 
     // JGit：纯 Java 的 Git 实现，Android 可用
     implementation "org.eclipse.jgit:org.eclipse.jgit:6.9.0.202403050737-r"
     implementation "org.eclipse.jgit:org.eclipse.jgit.ssh.apache:6.9.0.202403050737-r"
-    implementation "org.eclipse.jgit:org.eclipse.jgit.ignore:6.9.0.202403050737-r"
 
     // SSH / HTTPS 认证支持
-    implementation "org.apache.sshd:sshd-core:2.12.1"
-    implementation "org.apache.sshd:sshd-common:2.12.1"
+    // SSH 由 org.eclipse.jgit:org.eclipse.jgit.ssh.apache 传递引入，无需重复声明
     implementation "net.i2p.crypto:eddsa:0.3.0"
     implementation "com.jcraft:jzlib:1.1.3"
 
