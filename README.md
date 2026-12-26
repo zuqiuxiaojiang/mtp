@@ -1,16 +1,11 @@
-# MT Git 工具（精简版 · 零 MT 私有 API 依赖）
+# MT Git 插件（纯 Java 版）
 
-纯 JGit 实现，支持 GitHub / Gitee / GitLab / Gitea / Coding / 自建 Git 服务。
+不依赖 Android SDK / Gradle 插件，Actions 里用 javac 直接编译成 jar，改名为 .mtp。
 
-## 为什么能编译成功
-不引用 bin.mt.plugin.api.*（MT 私有类，公开仓库没有）。
-打包方式：编译出 jar → 重命名为 .mtp。
+## 安装
+MT管理器 → 设置 → 插件 → 安装插件 → 选 mt-git.mtp
 
-## 用法
-MT「终端/脚本」中执行：
-  exec com.mtgit.app.Executor <仓库路径> <命令> [参数]
-不带参数会打印完整命令表。
-
-## 平台凭据
-HTTPS：exec ... auth <用户名> <个人访问令牌>
-SSH：把私钥路径写入插件目录下的 git_auth.properties（key=ssh）
+## 调用
+MT 终端/脚本里：
+  exec com.mtgit.app.Executor <命令> [参数]
+不带参数打印命令表。
