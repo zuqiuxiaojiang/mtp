@@ -19,6 +19,6 @@ SUMMARY="${GITHUB_STEP_SUMMARY:-/dev/stderr}"
     echo "**关键错误行（前 40 条）**"; echo; echo '```'; echo "$HITS"; echo '```'
   fi
   echo; echo "**产物**"; echo
-  ls -lh app/build/outputs/mt-plugin/ 2>/dev/null || echo "_未生成 mtp 包_"
+  ls -Rlh app/build/outputs 2>/dev/null | head -40 || echo "_未生成 mtp 包_"
 } >> "$SUMMARY"
 grep -vE "RequestStopIfSingleUsedDaemon|Daemon will be stopped|Deprecated Gradle|has been deprecated" "$LOG" || true
