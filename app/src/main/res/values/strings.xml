@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="plugin_name">Git 工具</string>
-    <string name="plugin_description">支持 GitHub / Gitee / GitLab / Gitea / Coding 与自建服务器的 Git 客户端</string>
-</resources>
