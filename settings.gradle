@@ -1,22 +1,2 @@
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-        // MT 官方仓库（插件 API /  Gradle 插件）
-
-    }
-}
-
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
-    repositories {
-        google()
-        mavenCentral()
-        // MT 官方仓库
-
-    }
-}
-
-rootProject.name = "MTGitPlugin"
+rootProject.name = "MTGitLite"
 include(":app")
