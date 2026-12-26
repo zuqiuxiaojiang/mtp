@@ -109,7 +109,16 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: mt-git-plugin-mtp
-          path: dist/*
+          path: |
+            app/build/outputs/mtp/*
+            app/build/outputs/mt-plugin/*
+            app/build/libs/*.jar
+          if-no-files-found: warn
+          retention-days: 30
+          app/build/outputs/mtp/*
+          app/build/outputs/mt-plugin/*
+          app/build/libs/*.jar
+        if-no-files-found: warn
           if-no-files-found: warn
           retention-days: 30
 
