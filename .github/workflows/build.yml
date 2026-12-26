@@ -136,7 +136,7 @@ jobs:
           echo
           echo "### ❌ 编译错误（javac）"
           echo '```'
-          grep -E "\.java:[0-9]+:|error:|错误:|cannot find symbol|找不到符号|package .* does not exist" compile.log 2>/dev/null | head -80 || echo "(无)"
+          grep -E "\.java:[0-9]+:|error:|错误:|cannot find symbol|找不到符号|程序包.*不存在|package .* does not exist" compile.log 2>/dev/null | head -120 || echo "(无)"
           echo '```'
           echo
           echo "### 📦 mtp 内容"
