@@ -2,115 +2,151 @@ package com.mtgit.app;
 
 import java.io.File;
 
-/**
- * 命令执行入口。MT 管理器「终端 / 脚本」或外部调用时可用：
- *   exec com.mtgit.app.Executor <仓库路径> <命令> [参数...]
- *
- * 命令表见 HELP。
- */
-public final class Executor {
+/** MT 插件命令行入口：exec com.mtgit.app.Executor <命令> [参数...] */
+public class Executor {
 
-    static final String HELP = String.join("\n",
-            "Git 工具 1.0  支持 GitHub/Gitee/GitLab/Gitea/Coding/自建",
-            "用法: <命令> [参数]",
-            "  clone <url> [分支]     克隆仓库",
-            "  init                   初始化仓库",
-            "  status                 查看状态",
-            "  add <路径|.)           添加到暂存",
-            "  commit <消息>          提交",
-            "  commit-amend <消息>    修补上次提交",
-            "  pull                  拉取",
-            "  push                  推送",
-            "  push-force            强制推送",
-            "  fetch                 获取",
-            "  fetch-prune            获取并清理失效引用",
-            "  branch                分支列表",
-            "  branch-new <名>        新建分支",
-            "  checkout <名>          切换分支",
-            "  checkout-file <路径>   恢复文件",
-            "  branch-del <名>        删除分支",
-            "  merge <名>             合并分支",
-            "  cherry-pick <提交>     拣选提交",
-            "  rebase <上游>          变基",
-            "  stash [消息]           暂存",
-            "  stash-pop              恢复暂存",
-            "  stash-list              暂存列表",
-            "  tag                     标签列表",
-            "  tag-new <名> [消息]     打标签",
-            "  tag-del <名>            删标签",
-            "  log [条数]              提交历史",
-            "  diff [提交]             查看差异",
-            "  blame <文件>            逐行追溯",
-            "  revert <提交>           回滚提交",
-            "  reset <模式> <引用>     重置(soft/mixed/hard)",
-            "  clean [dry]             清理未跟踪",
-            "  remote                  远程列表",
-            "  remote-add <名> <url>   添加远程",
-            "  remote-del <名>         删除远程",
-            "  auth <用户> <令牌>      保存凭据",
-            "  token <平台>            打开令牌申请页",
-            "  root                    显示仓库根目录");
+    public static void main(String[] args) {
+        System.out.println(run(args));
+    }
 
-    public static void main(String[] args) throws Exception {
-        if (args.length < 2) {
-            System.out.println(HELP);
-            return;
-        }
-        File dir = new File(args[0]);
-        if (!dir.isDirectory()) {
-            System.out.println("路径不存在: " + args[0]);
-            return;
-        }
-        String cmd = args[1];
-        String a = args.length > 2 ? args[2] : "";
-        String b = args.length > 3 ? args[3] : "";
-        Git g = new Git(dir, System.out);
+    public static String run(String[] args) {
+        if (args == null || args.length == 0) return help();
+        String cmd = args[0].toLowerCase();
+        try {
+            // 无需仓库的命令
+            if (cmd.equals("clone")) {
+                if (args.length < 2) return "用法: clone <仓库URL> [目标目录] [用户名] [令牌]";
+                File dest = args.length > 2 ? new File(args[2])
+                        : new File(new File(".").getAbsoluteFile().getParent(),
+                                   repoNameOf(args[1]));
+                String u = args.length > 3 ? args[3] : CredStore.get("user");
+                String p = args.length > 4 ? args[4] : CredStore.get("pass");
+                return GitTool.clone(args[1], dest, u, p);
+            }
+            if (cmd.equals("init")) {
+                File d = args.length > 1 ? new File(args[1]) : new File(".");
+                return GitTool.init(d);
+            }
+            if (cmd.equals("help")) return help();
+            if (cmd.equals("tokenpage")) {
+                return GitUtil.tokenPage(args.length > 1 ? args[1] : "github");
+            }
+            if (cmd.equals("cred")) {
+                if (args.length < 3) return "用法: cred <用户名> <令牌或密码>";
+                CredStore.save(args[1], args[2]);
+                return "凭据已保存到 " + CredStore.path();
+            }
 
-        switch (cmd) {
-            case "clone": g.clone(a, b); break;
-            case "init": g.init(); break;
-            case "status": g.status(); break;
-            case "add": g.add(a); break;
-            case "commit": g.commit(a, false); break;
-            case "commit-amend": g.commit(a, true); break;
-            case "pull": g.pull(); break;
-            case "push": g.push(false); break;
-            case "push-force": g.push(true); break;
-            case "fetch": g.fetch(false); break;
-            case "fetch-prune": g.fetch(true); break;
-            case "branch": g.branchList(); break;
-            case "branch-new": g.branchCreate(a, true); break;
-            case "checkout": g.checkout(a); break;
-            case "checkout-file": g.checkoutFile(a); break;
-            case "branch-del": g.branchDelete(a, true); break;
-            case "merge": g.merge(a); break;
-            case "cherry-pick": g.cherryPick(a); break;
-            case "rebase": g.rebase(a); break;
-            case "stash": g.stash(a); break;
-            case "stash-pop": g.stashPop(); break;
-            case "stash-list": g.stashList(); break;
-            case "tag": g.tagList(); break;
-            case "tag-new": g.tagCreate(a, b); break;
-            case "tag-del": g.tagDelete(a); break;
-            case "log": g.log(a.isEmpty() ? 20 : Integer.parseInt(a)); break;
-            case "diff": g.diff(a); break;
-            case "blame": g.blame(a); break;
-            case "revert": g.revert(a); break;
-            case "reset": g.reset(a, b); break;
-            case "clean": g.clean(!"dry".equals(a) && !"true".equals(a) ? false : true); break;
-            case "remote": g.remoteList(); break;
-            case "remote-add": g.remoteAdd(a, b); break;
-            case "remote-del": g.remoteRemove(a); break;
-            case "auth": Auth.save(a, b, null, null); System.out.println("凭据已保存"); break;
-            case "token": System.out.println(Auth.tokenUrl(a)); break;
-            case "root":
-                File r = Git.findRoot(dir);
-                System.out.println(r == null ? "非仓库" : r.getAbsolutePath());
-                break;
-            default: System.out.println("未知命令: " + cmd + "\n\n" + HELP);
+            File root = GitUtil.findRoot(new File(".").getAbsoluteFile());
+            if (root == null) return "当前目录不在 git 仓库内（未找到 .git）";
+            GitTool t = new GitTool(root);
+            try {
+                String u = CredStore.get("user");
+                String p = CredStore.get("pass");
+                switch (cmd) {
+                    case "status": return t.status();
+                    case "add": return t.add(args.length > 1 ? args[1] : "-A");
+                    case "commit":
+                        if (args.length < 2) return "用法: commit <提交信息> [--amend]";
+                        return t.commit(args[1], has(args, "--amend"));
+                    case "pull": return t.pull(u, p);
+                    case "push":
+                        return t.push(u, p, has(args, "--force"), has(args, "--tags"));
+                    case "fetch": return t.fetch(has(args, "--prune"), u, p);
+                    case "branch": return String.join("\n", t.branches());
+                    case "checkout":
+                        if (args.length < 2) return "用法: checkout <分支名>";
+                        return t.checkout(args[1]);
+                    case "branch-new":
+                        if (args.length < 2) return "用法: branch-new <新分支> [起点]";
+                        return t.branchNew(args[1], args.length > 2 ? args[2] : null);
+                    case "branch-rm":
+                        if (args.length < 2) return "用法: branch-rm <分支>";
+                        return t.branchDelete(args[1], has(args, "--force"));
+                    case "merge":
+                        if (args.length < 2) return "用法: merge <分支或提交>";
+                        return t.merge(args[1]);
+                    case "cherry-pick":
+                        if (args.length < 2) return "用法: cherry-pick <提交>";
+                        return t.cherryPick(args[1]);
+                    case "rebase":
+                        if (args.length < 2) return "用法: rebase <上游分支>";
+                        return t.rebase(args[1]);
+                    case "stash":
+                        return t.stash(args.length > 1 ? args[1] : "");
+                    case "stash-pop": return t.stashPop();
+                    case "stash-list": return String.join("\n", t.stashList());
+                    case "stash-drop":
+                        return t.stashDrop(args.length > 1 ? Integer.parseInt(args[1]) : 0);
+                    case "tag": return String.join("\n", t.tags());
+                    case "tag-new":
+                        if (args.length < 2) return "用法: tag-new <标签名> [提交] [说明]";
+                        return t.tagNew(args[1], args.length > 2 ? args[2] : null,
+                                        args.length > 3 ? args[3] : null);
+                    case "tag-rm":
+                        if (args.length < 2) return "用法: tag-rm <标签名>";
+                        return t.tagDelete(args[1]);
+                    case "log": return String.join("\n", t.log(args.length > 1
+                                ? Integer.parseInt(args[1]) : 30));
+                    case "diff": return t.diff(args.length > 1 ? args[1] : "HEAD");
+                    case "show":
+                        return t.show(args.length > 1 ? args[1] : "HEAD");
+                    case "blame":
+                        if (args.length < 2) return "用法: blame <文件路径>";
+                        StringBuilder sb = new StringBuilder();
+                        for (BlameLine l : t.blame(args[1])) sb.append(l).append('\n');
+                        return sb.toString().trim();
+                    case "revert":
+                        if (args.length < 2) return "用法: revert <提交>";
+                        return t.revert(args[1]);
+                    case "reset":
+                        return t.reset(args.length > 1 ? args[1] : "mixed",
+                                       args.length > 2 ? args[2] : "HEAD");
+                    case "clean":
+                        return t.clean(has(args, "-d"), has(args, "-n"));
+                    case "remote": return String.join("\n", t.remoteList());
+                    case "remote-add":
+                        if (args.length < 3) return "用法: remote-add <名称> <URL>";
+                        return t.remoteAdd(args[1], args[2]);
+                    case "remote-seturl":
+                        if (args.length < 3) return "用法: remote-seturl <名称> <URL>";
+                        return t.remoteSetUrl(args[1], args[2]);
+                    case "remote-rm":
+                        if (args.length < 2) return "用法: remote-rm <名称>";
+                        return t.remoteRemove(args[1]);
+                    case "root": return root.getAbsolutePath();
+                    default: return "未知命令: " + cmd + "\n\n" + help();
+                }
+            } finally {
+                t.close();
+            }
+        } catch (Throwable e) {
+            return "错误: " + e.getClass().getSimpleName() + " " + e.getMessage();
         }
     }
 
-    private Executor() {
+    private static boolean has(String[] a, String k) {
+        for (String s : a) if (s.equalsIgnoreCase(k)) return true;
+        return false;
+    }
+
+    private static String repoNameOf(String url) {
+        String s = url.replaceAll("/+$", "");
+        int i = s.lastIndexOf('/');
+        String n = i >= 0 ? s.substring(i + 1) : s;
+        return n.endsWith(".git") ? n.substring(0, n.length() - 4) : n;
+    }
+
+    private static String help() {
+        return "MtGit - 纯 Java Git 工具（JGit）\n"
+             + "仓库: clone init\n"
+             + "同步: status add commit pull push fetch\n"
+             + "分支: branch checkout branch-new branch-rm merge cherry-pick rebase\n"
+             + "暂存: stash stash-pop stash-list stash-drop\n"
+             + "标签: tag tag-new tag-rm\n"
+             + "历史: log diff show blame revert reset clean\n"
+             + "远程: remote remote-add remote-seturl remote-rm\n"
+             + "其他: cred tokenpage root help\n"
+             + "例: exec com.mtgit.app.Executor status";
     }
 }
