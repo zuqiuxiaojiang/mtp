@@ -1,0 +1,69 @@
+plugins {
+    alias(libs.plugins.android.application)
+//    alias(libs.plugins.kotlin.android) // 如果要使用Kotlin就开启这行
+    alias(libs.plugins.mt.plugin)
+}
+
+// 加快构建速度
+tasks.configureEach { task ->
+    if (task.name.contains("lint")) {
+        task.enabled = false
+    }
+}
+
+// 定义 Java 版本
+def javaVersion = JavaVersion.VERSION_17
+
+android {
+    // 固定这个就行，不需要改
+    namespace = 'bin.mt.plugin.pusher'
+    compileSdk = 36
+
+    defaultConfig {
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk = 28
+        minSdk = 21
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility javaVersion
+        targetCompatibility javaVersion
+    }
+
+    if (project.plugins.hasPlugin(libs.plugins.kotlin.android.get().pluginId)) {
+        kotlin.jvmToolchain(javaVersion.majorVersion.toInteger())
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring libs.desugar.jdk.libs
+}
+
+/**
+ * MT 插件配置
+ */
+mtPlugin {
+    pushTarget = "auto"
+
+    pluginID = "com.a.prodreport"
+
+    versionCode = 1
+
+    versionName = "v1.0"
+
+    name = "生产消耗报表"
+
+    description = "生产消耗记录与统计报表"
+
+    interfaces = [
+            "com.a.prodreport.ProdReportMenu",
+    ]
+}
