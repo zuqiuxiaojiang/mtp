@@ -1,33 +1,45 @@
-name: Build MT Plugin
+name: 构建 MT 插件
 
 on:
   push:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout
+      - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: Set up JDK 17
+      - name: 安装 JDK 17
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
 
-      - name: Set up Gradle
-        uses: gradle/gradle-build-action@v3
+      - name: 安装 Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 8.1
+          gradle-version: '8.7'
 
-      - name: Build release mtp
-        run: gradle :app:packageReleaseMtp --stacktrace
+      - name: 打包 mtp
+        run: gradle :app:packageReleaseMtp --no-daemon --stacktrace
 
-      - name: Upload mtp
+      - name: 查找产物
+        if: always()
+        run: find . -name "*.mtp" 2>/dev/null
+
+      - name: 上传 mtp
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: prod-report-mtp
-          path: app/build/outputs/mt-plugin/*.mtp
+          path: |
+            app/build/outputs/mt-plugin/*.mtp
+            app/build/mt-plugin/*.mtp
+          if-no-files-found: warn
