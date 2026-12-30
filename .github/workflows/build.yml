@@ -1,46 +1,51 @@
-name: Build ProdReport MTP
+name: Build MT Plugin
 
 on:
   push:
-    branches: [ main, master ]
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup JDK 17
+      - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
 
       - name: Build mtp
         run: |
-          chmod +x gradlew
-          echo "===== 尝试官方任务 template:packageReleaseMtp ====="
-          ./gradlew :template:packageReleaseMtp --stacktrace || true
-          echo "===== 若上一步失败，尝试其他任务名 ====="
-          ./gradlew :app:packageReleaseMtp --stacktrace || true
-          ./gradlew :template:packagePlugin --stacktrace || true
-          ./gradlew :template:build --stacktrace || true
-          echo "===== 产物搜索 ====="
-          find . -name "*.mtp" -o -name "*mt-plugin*" -type d | head -50
+          echo "===== 可用任务（排错用） ====="
+          gradle :template:tasks --all 2>&1 | head -80 || true
+          echo "===== 开始打包 ====="
+          set +e
+          gradle :template:packageReleaseMtp --stacktrace
+          echo "===== 尝试备用任务名 ====="
+          gradle :template:packageMtp --stacktrace
+          gradle :template:assembleRelease --stacktrace
+          set -e
+          echo "===== 查找产物 ====="
+          find . -name "*.mtp" -type f 2>/dev/null | head -20
+          echo "----- build 目录 -----"
+          ls -R template/build 2>/dev/null | head -60
 
       - name: Collect artifacts
         if: always()
         run: |
           mkdir -p out
-          find . -name "*.mtp" -exec cp {} out/ \; 2>/dev/null || true
-          cp template/build/outputs/mt-plugin/* out/ 2>/dev/null || true
-          cp app/build/outputs/mt-plugin/* out/ 2>/dev/null || true
-          ls -R out || true
+          find . -name "*.mtp" -type f -exec cp {} out/ \; 2>/dev/null || true
+          echo "=== out 内容 ==="
+          ls -la out/ || true
+          # 把日志也存一份，方便排错
+          find template/build -name "*.log" -exec cp {} out/ \; 2>/dev/null || true
 
       - name: Upload
         if: always()
