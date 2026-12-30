@@ -1,4 +1,16 @@
-// 根工程构建文件
-tasks.register('clean', Delete) {
-    delete rootProject.buildDir
+// 根工程：纯 mt-plugin 构建，不引入 AGP
+buildscript {
+    repositories {
+        maven { url 'https://maven.mt2.cn/repository/maven-public/' }
+        mavenCentral()
+        google()
+    }
+}
+
+allprojects {
+    repositories {
+        maven { url 'https://maven.mt2.cn/repository/maven-public/' }
+        mavenCentral()
+        google()
+    }
 }
