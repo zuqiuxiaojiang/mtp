@@ -1,6 +1,6 @@
 package com.a.prodreport;
 
-import android.graphics.drawable.Drawable;
+import android.content.Context;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -8,65 +8,78 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 import bin.mt.plugin.api.PluginContext;
-import bin.mt.plugin.api.drawable.MaterialIcons;
 import bin.mt.plugin.api.editor.BaseTextEditorToolMenu;
+import bin.mt.plugin.api.icon.MaterialIcons;
 
 /**
- * 生产消耗报表 —— 文本编辑器顶部工具菜单入口。
- * 点击后把 assets/webroot 释放到 filesDir，再用 MT 内置浏览器以 file:// 打开，
- * 避开 asset 协议白屏问题。
+ * 生产消耗报表 —— 文本编辑器工具菜单入口
+ * 继承 BaseTextEditorToolMenu，MT 会自动识别为工具菜单接口
  */
 public class ProdReportMenu extends BaseTextEditorToolMenu {
 
     @Override
-    public CharSequence name() {
+    public String name() {
         return "生产消耗报表";
     }
 
     @Override
-    public Drawable icon() {
-        try {
-            return MaterialIcons.get("assessment");
-        } catch (Throwable t) {
-            return null;
-        }
+    public Object icon() {
+        return MaterialIcons.get("assessment");
     }
 
     @Override
-    public boolean checkVisible() {
+    public boolean checkVisible(PluginContext context) {
         return true;
     }
 
     @Override
-    public void onMenuClick() {
+    public boolean isEnabled(PluginContext context) {
+        return true;
+    }
+
+    @Override
+    public void onMenuClick(PluginContext context) {
         try {
-            File root = new File(context.getFilesDir(), "webroot");
-            copyAssets("webroot", root);
+            Context ctx = context.getContext();
+            File root = new File(ctx.getFilesDir(), "webroot");
+            if (!root.exists() || !new File(root, "index.html").exists()) {
+                releaseAssets(ctx, root);
+            }
             File index = new File(root, "index.html");
-            context.openBuiltinBrowser("file://" + index.getAbsolutePath());
+            if (index.exists()) {
+                context.openBuiltinBrowser("file://" + index.getAbsolutePath());
+            } else {
+                context.showToast("页面资源缺失，请重装插件");
+            }
         } catch (Throwable t) {
-            context.showToast("打开报表失败: " + t.getMessage());
+            context.showToast("打开失败: " + t.getMessage());
         }
     }
 
-    private void copyAssets(String path, File out) throws Exception {
-        if (!out.exists() && !out.mkdirs()) return;
-        // 逐个文件释放（webroot 为扁平结构，6 个文件）
-        String[] files = {"index.html", "editor.html", "styles.css", "data.js", "config.js", "bridge.js"};
-        for (String f : files) {
-            InputStream in = null;
-            OutputStream os = null;
-            try {
-                in = context.getAssetsAsStream(path + "/" + f);
-                if (in == null) continue;
-                os = new FileOutputStream(new File(out, f));
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
-            } finally {
-                if (in != null) in.close();
-                if (os != null) os.close();
+    private void releaseAssets(Context ctx, File root) {
+        if (!root.exists() && !root.mkdirs()) return;
+        InputStream in = null;
+        OutputStream out = null;
+        try {
+            String[] list = ctx.getAssets().list("webroot");
+            if (list == null) return;
+            for (String item : list) {
+                try {
+                    in = ctx.getAssets().open("webroot/" + item);
+                    out = new FileOutputStream(new File(root, item));
+                    byte[] buf = new byte[8192];
+                    int len;
+                    while ((len = in.read(buf)) > 0) {
+                        out.write(buf, 0, len);
+                    }
+                } finally {
+                    if (in != null) in.close();
+                    if (out != null) out.close();
+                    in = null;
+                    out = null;
+                }
             }
+        } catch (Throwable ignored) {
         }
     }
 }
