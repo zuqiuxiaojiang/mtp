@@ -88,7 +88,7 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
                 return;
             }
             // 两参数：url + 是否显示标题栏
-            ctx.openBuiltinBrowser("file://" + index.getAbsolutePath(), true);
+            ctx.openBuiltinBrowser(index.toURI().toString(), true);
         } catch (Exception e) {
             pluginUI.showToast("启动失败: " + e.getMessage());
             ctx.log(e.toString());
