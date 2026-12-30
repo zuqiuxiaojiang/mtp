@@ -1,0 +1,21 @@
+rootProject.name = "ProdReportMT"
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://maven.mt2.cn' }
+    }
+}
+
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven { url 'https://maven.mt2.cn' }
+    }
+}
+
+include ':app'
