@@ -1,4 +1,19 @@
-rootProject.name = "ProdReportMT"
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+        maven { url 'https://maven.mt2.cn' }
+    }
+    resolutionStrategy {
+        eachPlugin {
+            // mt-plugin 是 MT 官方插件 id，托管在 maven.mt2.cn
+            if (requested.id.id == 'mt-plugin') {
+                useModule("bin.mt:mt-plugin-gradle:${requested.version ?: '1.+'}")
+            }
+        }
+    }
+}
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
@@ -9,13 +24,5 @@ dependencyResolutionManagement {
     }
 }
 
-pluginManagement {
-    repositories {
-        google()
-        mavenCentral()
-        gradlePluginPortal()
-        maven { url 'https://maven.mt2.cn' }
-    }
-}
-
+rootProject.name = "ProdReportMT"
 include ':app'
