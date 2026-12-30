@@ -1,5 +1,6 @@
 pluginManagement {
     repositories {
+        mavenCentral()
         google {
             content {
                 includeGroupByRegex("com\\.android.*")
@@ -7,21 +8,25 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
-        mavenCentral()
         gradlePluginPortal()
         maven { url = 'https://maven.mt2.cn' }
-        mavenLocal()
     }
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
         mavenCentral()
+        google()
         maven { url = 'https://maven.mt2.cn' }
-        mavenLocal()
     }
 }
 
-rootProject.name = "ProdReportMT"
-include ':template'
+rootProject.name = "ProdReport"
+
+// 官方写法：自动扫描 plugins 目录下所有含 build.gradle 的子目录
+def pluginsDir = file('plugins')
+if (pluginsDir.exists()) {
+    pluginsDir.eachDir { dir ->
+        if (new File(dir, 'build.gradle').exists()) { include "plugins:${dir.name}" }
+    }
+}
