@@ -1,0 +1,11 @@
+{
+  "pluginId": "com.a.prodreport",
+  "name": "生产消耗报表",
+  "versionName": "1.0",
+  "versionCode": 1,
+  "description": "生产消耗录入、统计、增删改查报表，本地存储",
+  "pluginSdkVersion": 3,
+  "interfaces": [
+    "com.a.prodreport.ProdReportMenu"
+  ]
+}
