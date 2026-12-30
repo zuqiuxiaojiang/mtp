@@ -1,151 +1,33 @@
-name: Build MT Plugin (pure java)
+name: Build MT Plugin
 
 on:
   push:
+    branches: [ main, master ]
   workflow_dispatch:
-  release:
-    types: [published]
-
-permissions:
-  contents: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
+          distribution: 'temurin'
 
-      - name: Fetch JGit jars (verified)
-        id: deps
-        shell: bash
-        run: |
-          set -uo pipefail
-          V=6.9.0.202403050737-r
-          mkdir -p libs && rm -f libs/*
-          # 坐标 | 期望SHA1(可留空=仅校验zip完整性)
-          LIST="org.eclipse.jgit:org.eclipse.jgit:$V:
-          org.eclipse.jgit:org.eclipse.jgit.ssh.apache:$V:
-          com.jcraft:jzlib:1.1.3:
-          net.i2p.crypto:eddsa:0.3.0:"
-          base=https://repo1.maven.org/maven2
-          fail=0
-          for item in $LIST; do
-            g=${item%%:*}; rest=${item#*:}; a=${rest%%:*}; rest2=${rest#*:}; ver=${rest2%%:*}
-            path=$(echo "$g" | tr '.' '/')/$a/$ver
-            jar="$a-$ver.jar"
-            for repo in "$base/$path" "https://central.sonatype.com/repository/maven-public/$path"; do
-              echo ">> try $repo/$jar"
-              curl -f -sS -L --retry 4 --retry-delay 2 --max-time 90 -o "libs/$jar" "$repo/$jar" && break
-              rm -f "libs/$jar"
-            done
-            if [ ! -s "libs/$jar" ]; then echo "DOWNLOAD FAIL $jar"; fail=1; continue; fi
-            # 校验：必须是有有效 END header 的 zip/jar
-            if ! unzip -tq "libs/$jar" >/dev/null 2>&1; then
-              echo "CORRUPT $jar ($(stat -c%s libs/$jar) bytes)"; head -c 300 "libs/$jar"; echo; rm -f "libs/$jar"; fail=1
-            else
-              echo "OK $jar $(stat -c%s libs/$jar) bytes"
-            fi
-          done
-          echo "--- libs ---"; ls -l libs || true
-          # 失败则回退：用 dependency:copy 解析传递依赖
-          if [ "$fail" != 0 ] || [ ! -f libs/org.eclipse.jgit-$V.jar ]; then
-            echo "!! curl 方式不完整，改用 maven 解析"
-            mvn -q -o -version 2>/dev/null || true
-            cat > pom-fallback.xml <<'POM'
-          <project xmlns="http://maven.apache.org/POM/4.0.0">
-            <modelVersion>4.0.0</modelVersion>
-            <groupId>tmp</groupId><artifactId>tmp</artifactId><version>1</version>
-            <dependencies>
-              <dependency><groupId>org.eclipse.jgit</groupId><artifactId>org.eclipse.jgit</artifactId><version>6.9.0.202403050737-r</version></dependency>
-              <dependency><groupId>org.eclipse.jgit</groupId><artifactId>org.eclipse.jgit.ssh.apache</artifactId><version>6.9.0.202403050737-r</version></dependency>
-            </dependencies>
-          </project>
-          POM
-            mvn -B -f pom-fallback.xml dependency:copy-dependencies -DoutputDirectory=libs -DincludeScope=runtime || true
-            ls -l libs || true
-          fi
-          # 最终把关：核心 jar 必须存在且完整
-          for must in org.eclipse.jgit-$V.jar org.eclipse.jgit.ssh.apache-$V.jar; do
-            if [ ! -s "libs/$must" ] || ! unzip -tq "libs/$must" >/dev/null 2>&1; then
-              echo "FATAL: 缺少或损坏 $must"; exit 1
-            fi
-          done
-          echo "CP=$(ls "$PWD"/libs/*.jar | tr '\n' ':')" >> "$GITHUB_ENV"
-          ls -l libs | tee libs.list
-
-      - name: Compile & package mtp
-        id: build
-        continue-on-error: true
-        shell: bash
-        run: |
-          set -uo pipefail
-          rm -rf classes && mkdir -p classes
-          echo "CP=$CP"
-          javac -nowarn -encoding UTF-8 -cp "$CP" -d classes $(find com -name '*.java') 2>&1 | tee compile.log
-          echo "javac_exit=${PIPESTATUS[0]}" >> "$GITHUB_OUTPUT"
-          if [ -d classes ] && [ -n "$(ls -A classes 2>/dev/null)" ]; then
-            (cd classes && jar cf ../mt-git.jar .)
-            cp mt-git.jar mt-git.mtp
-            unzip -l mt-git.mtp | head -40 > mtp-content.txt
-            echo "类数量: $(find classes -name '*.class' | wc -l)" >> mtp-content.txt
-          fi
-          ls -l mt-git.mtp 2>/dev/null || echo "no mtp produced"
-
-      - name: Upload mtp artifact
-        if: always()
-        uses: actions/upload-artifact@v6
+      - name: Set up Gradle
+        uses: gradle/gradle-build-action@v3
         with:
-          name: mt-git-plugin-mtp
-          path: |
-            mt-git.mtp
-            mt-git.jar
-            mtp-content.txt
-            libs.list
-          if-no-files-found: warn
+          gradle-version: 8.1
 
-      - name: Release upload
-        if: github.event_name == 'release' && always()
-        shell: bash
-        run: |
-          [ -f mt-git.mtp ] && gh release upload "${{ github.event.release.tag_name }}" mt-git.mtp --clobber || true
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build release mtp
+        run: gradle :app:packageReleaseMtp --stacktrace
 
-      - name: Full error report
-        if: always()
-        shell: bash
-        run: |
-          {
-          echo "## 🔨 构建报告（一页看全）"
-          echo
-          echo "- javac 退出码: \`${{ steps.build.outputs.javac_exit }}\`"
-          echo "- 产物: $([ -f mt-git.mtp ] && echo "✅ mt-git.mtp $(du -h mt-git.mtp|cut -f1)" || echo "❌ 未生成")"
-          echo
-          echo "### 📦 依赖完整性"
-          echo '```'
-          cat libs.list 2>/dev/null || echo "(无)"
-          echo '```'
-          echo
-          echo "### ❌ 编译错误（javac）"
-          echo '```'
-          grep -E "\.java:[0-9]+:|error:|错误:|cannot find symbol|找不到符号|程序包.*不存在|package .* does not exist" compile.log 2>/dev/null | head -120 || echo "(无)"
-          echo '```'
-          echo
-          echo "### 📦 mtp 内容"
-          echo '```'
-          head -30 mtp-content.txt 2>/dev/null || echo "(无)"
-          echo '```'
-          echo
-          echo "### 📄 日志末尾 40 行"
-          echo '```'
-          tail -40 compile.log 2>/dev/null
-          echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload mtp
+        uses: actions/upload-artifact@v4
+        with:
+          name: prod-report-mtp
+          path: app/build/outputs/mt-plugin/*.mtp
