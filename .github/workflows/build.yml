@@ -1,9 +1,5 @@
-name: 构建 MT 插件
-
-on:
-  push:
-    branches: [ main, master ]
-  workflow_dispatch:
+name: Build MT Plugin
+on: [push, workflow_dispatch]
 
 permissions:
   contents: read
@@ -11,62 +7,57 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
     steps:
-      - name: 检出代码
+      - name: Checkout current repo
         uses: actions/checkout@v4
+        with:
+          path: current
 
-      - name: 安装 JDK 17
+      - name: Clone official demo
+        run: |
+          git clone --depth 1 https://gitee.com/L-JINBIN/mt-plugin-v3-demo.git demo
+          ls -la demo
+
+      - name: Setup JDK
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
           java-version: '17'
+          distribution: 'temurin'
 
-      - name: 安装 Gradle 8.7
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: 打印 mt2 仓库上的 mt-plugin 构件（诊断坐标）
+      - name: Copy project files into demo
         run: |
-          echo "=== 探测 maven.mt2.cn 上的插件构件 ==="
-          for gav in "bin/mt/mt-plugin-gradle" "bin/mt/mt-plugin" "mt/mt-plugin-gradle" "bin/mt/plugin/mt-plugin-gradle"; do
-            code=$(curl -s -o /dev/null -w "%{http_code}" "https://maven.mt2.cn/repository/maven-public/${gav}/maven-metadata.xml" || echo "err")
-            echo "${gav} -> ${code}"
-          done
-          echo "=== 目录浏览 ==="
-          curl -s "https://maven.mt2.cn/repository/maven-public/bin/mt/" | head -40 || true
+          set -e
+          # 自动寻找 demo 内的模板/示例模块
+          MOD=$(find demo -name build.gradle -not -path '*/build/*' | head -1 | xargs dirname)
+          echo "模块目录: $MOD"
+          mkdir -p "$MOD/src/main/java/com/a/prodreport"
+          mkdir -p "$MOD/src/main/assets/webroot"
+          # 复制入口类
+          cp current/ProdReportMenu.java "$MOD/src/main/java/com/a/prodreport/ProdReportMenu.java"
+          # 复制 webroot 六个文件
+          cp current/webroot/* "$MOD/src/main/assets/webroot/" 2>/dev/null || true
+          echo "当前目录内容:" && ls -R current
+          echo "注入后:" && ls -R "$MOD/src/main"
 
-      - name: 查看可用任务
-        run: gradle tasks --all --no-daemon 2>&1 | head -120
-
-      - name: 打包 mtp
-        run: gradle :app:build --no-daemon --stacktrace
-        continue-on-error: true
-
-      - name: 尝试其它任务名（兜底）
+      - name: Build mtp
         run: |
-          for t in packageMtp packageReleaseMtp packageDebugMtp :app:packageMtp :app:packageReleaseMtp :app:jar; do
-            echo "=== try task: $t ==="
-            gradle "$t" --no-daemon 2>&1 | tail -15 || true
-          done
+          set -e
+          cd demo
+          [ -x gradlew ] || chmod +x gradlew
+          ./gradlew tasks --all | grep -i mtp || true
+          ./gradlew :template:packageReleaseMtp || ./gradlew packageReleaseMtp || ./gradlew :template:packageDebugMtp || true
+          find . -name '*.mtp' -not -path '*/build/tmp/*' || true
 
-      - name: 查找并打包产物
-        if: always()
+      - name: Collect artifacts
         run: |
-          echo "=== 全仓 mtp/jar/apk ==="
-          find . -type f \( -name "*.mtp" -o -name "*.apk" \) 2>/dev/null | head -50
-          echo "=== build 目录树 ==="
-          find . -path "*build*" -type f 2>/dev/null | head -80
           mkdir -p out
-          find . -type f -name "*.mtp" -exec cp {} out/ \; 2>/dev/null || true
-          find . -type f -name "*.jar" -newermt "-40 minutes" -exec cp {} out/ \; 2>/dev/null || true
-          ls -la out/
+          find demo -name '*.mtp' -exec cp {} out/ \; 2>/dev/null || true
+          ls -la out
 
-      - name: 上传产物
+      - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: build-output
-          path: out/
+          name: prod-report-mtp
+          path: out/*
           if-no-files-found: warn
