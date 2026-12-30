@@ -24,13 +24,13 @@ jobs:
       - name: Build mtp
         run: |
           echo "===== 可用任务（排错用） ====="
-          gradle :template:tasks --all 2>&1 | head -80 || true
+          ./gradlew :template:tasks --all 2>&1 | head -80 || true
           echo "===== 开始打包 ====="
           set +e
-          gradle :template:packageReleaseMtp --stacktrace
+          ./gradlew :template:packageReleaseMtp --stacktrace
           echo "===== 尝试备用任务名 ====="
-          gradle :template:packageMtp --stacktrace
-          gradle :template:assembleRelease --stacktrace
+          ./gradlew :template:packageMtp --stacktrace
+          ./gradlew :template:assembleRelease --stacktrace
           set -e
           echo "===== 查找产物 ====="
           find . -name "*.mtp" -type f 2>/dev/null | head -20
