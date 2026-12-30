@@ -1,4 +1,4 @@
-// 根工程：纯 mt-plugin 构建，不引入 AGP
+// 根工程：纯 mt-plugin 构建，不引入 AGP（云端无 Android SDK）
 buildscript {
     repositories {
         maven { url 'https://maven.mt2.cn/repository/maven-public/' }
