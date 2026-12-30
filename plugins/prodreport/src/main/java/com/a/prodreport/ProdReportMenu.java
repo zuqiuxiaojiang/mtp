@@ -4,15 +4,17 @@ import android.graphics.drawable.Drawable;
 
 import androidx.annotation.NonNull;
 
-import bin.mt.plugin.api.MaterialIcons;
+import bin.mt.plugin.api.drawable.MaterialIcons;
 import bin.mt.plugin.api.editor.BaseTextEditorToolMenu;
 import bin.mt.plugin.api.editor.TextEditor;
 import bin.mt.plugin.api.ui.PluginUI;
 
 /**
- * 生产消耗报表 —— 文本编辑器顶部工具栏「编辑」分组菜单
- * 签名严格对齐官方文档：onMenuClick(PluginUI, TextEditor)
- * https://mt2.cn/guide/plugin-v3/api-text-editor-tool-menu.html
+ * 生产消耗报表 —— 文本编辑器顶部工具栏菜单
+ *
+ * 注意：MaterialIcons 的真实包名是 bin.mt.plugin.api.drawable（不是 bin.mt.plugin.api）
+ * 方法为 MaterialIcons.get(String) / MaterialIcons.getOutlined(String)
+ * 已对照 mt-api.jar 字节码核实
  */
 public class ProdReportMenu extends BaseTextEditorToolMenu {
 
@@ -25,7 +27,20 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
     @NonNull
     @Override
     public Drawable icon() {
-        return MaterialIcons.get("code");
+        try {
+            Drawable d = MaterialIcons.get("code");
+            return d != null ? d : new Drawable() {
+                @Override public void draw(android.graphics.Canvas c) {}
+                @Override public void setAlpha(int a) {}
+                @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+            };
+        } catch (Throwable t) {
+            return new Drawable() {
+                @Override public void draw(android.graphics.Canvas c) {}
+                @Override public void setAlpha(int a) {}
+                @Override public void setColorFilter(android.graphics.ColorFilter cf) {}
+            };
+        }
     }
 
     @Override
@@ -35,7 +50,6 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
 
     @Override
     public void onMenuClick(@NonNull PluginUI pluginUI, @NonNull TextEditor editor) {
-        // 页面随插件打包在 assets 里，直接用 android_asset 路径打开，不复制、不拼路径
         pluginUI.getContext().openBuiltinBrowser("file:///android_asset/webroot/index.html", true);
     }
 }
