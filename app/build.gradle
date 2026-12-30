@@ -1,12 +1,9 @@
-plugins {
-    id 'com.android.application'
-    id 'mt-plugin'
-}
+apply plugin: 'com.android.application'
+apply plugin: 'mt-plugin'
 
 android {
     namespace 'com.a.prodreport'
     compileSdk 34
-
     defaultConfig {
         applicationId "com.a.prodreport"
         minSdk 21
@@ -14,26 +11,23 @@ android {
         versionCode 1
         versionName "1.0"
     }
-
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_1_8
-        targetCompatibility JavaVersion.VERSION_1_8
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
     }
 }
 
-// MT 插件配置（官方 V3 mt-plugin 插件读取此块，自动生成 manifest）
+dependencies {
+    compileOnly files('libs/mt-api.jar')
+}
+
 mtPlugin {
     pluginID = "com.a.prodreport"
     versionCode = 1
-    versionName = "1.0"
+    versionName = "v1.0"
     name = "生产消耗报表"
-    description = "生产消耗录入、统计、增删改查报表，本地存储"
-    // 工具菜单接口（顶部编辑工具菜单入口）
-    interfaces = ["com.a.prodreport.ProdReportMenu"]
-    pushTarget = "auto"
-}
-
-dependencies {
-    // 用 compileOnly：mt-plugin 插件打包时会自动把 SDK 类打进 mtp
-    compileOnly files('libs/mt-api.jar')
+    description = "生产消耗数据录入、统计与查询"
+    interfaces = [
+        "com.a.prodreport.ProdReportMenu"
+    ]
 }
