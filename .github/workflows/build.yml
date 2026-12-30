@@ -4,9 +4,6 @@ on:
   push:
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,41 +13,35 @@ jobs:
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '17'
-          distribution: 'temurin'
 
-      - name: Make gradlew executable
-        run: chmod +x gradlew || true
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.1.0'
+
+      - name: Grant permission
+        run: chmod +x gradlew
+
+      - name: Show project files
+        run: ls -R . | head -80
 
       - name: Build mtp
+        id: build
         continue-on-error: true
         run: |
-          echo "===== wrapper 版本 ====="
-          ./gradlew --version || gradle --version || true
-          echo "===== 可用任务（排错用） ====="
-          ./gradlew :template:tasks --all 2>&1 | head -100 || true
-          echo "===== 开始打包 ====="
-          ./gradlew :template:packageReleaseMtp --stacktrace --info 2>&1 | tail -120 || true
-          echo "===== 备用任务 ====="
-          ./gradlew :template:packageMtp --stacktrace 2>&1 | tail -40 || true
-          echo "===== 全量产物查找 ====="
-          find . \( -name "*.mtp" -o -name "*.apk" \) -type f 2>/dev/null | head -20
-          echo "----- template/build 树 -----"
-          ls -R template/build 2>/dev/null | head -80 || true
+          gradle :plugins:prodreport:packageReleaseMtp --no-daemon --stacktrace 2>&1 | tee build.log
+          echo "exit=${PIPESTATUS[0]}"
 
-      - name: Collect artifacts
-        if: always()
+      - name: Locate mtp
         run: |
           mkdir -p out
-          find . -name "*.mtp" -type f -exec cp -v {} out/ \; 2>/dev/null || true
-          echo "=== out 内容 ==="
-          ls -la out/ || true
-          # 没有 mtp 时把构建日志一起打包，便于定位
-          if [ -z "$(ls -A out 2>/dev/null)" ]; then
-            echo "NO_MTP_PRODUCED" > out/README_无产物.txt
-            find template/build -name "*.log" -exec cp {} out/ \; 2>/dev/null || true
-            find . -name "manifest*.json" -exec cp {} out/ \; 2>/dev/null || true
-          fi
+          find . -name "*.mtp" -not -path "./out/*" -exec cp {} out/ \; 2>/dev/null
+          cp build.log out/ 2>/dev/null
+          ls -la out/
+          if [ !f out/*.mtp ] && ls out/*.mtp >/dev/null 2>&1; then :; fi
+          if ! ls out/*.mtp >/dev/null 2>&1; then echo "NO_MTP" > out/NO_MTP.txt; fi
 
       - name: Upload
         if: always()
@@ -58,4 +49,3 @@ jobs:
         with:
           name: prod-report-build
           path: out/
-          if-no-files-found: warn
