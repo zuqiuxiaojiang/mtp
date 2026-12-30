@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -16,41 +19,43 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
+      - name: Make gradlew executable
+        run: chmod +x gradlew || true
 
       - name: Build mtp
+        continue-on-error: true
         run: |
+          echo "===== wrapper 版本 ====="
+          ./gradlew --version || gradle --version || true
           echo "===== 可用任务（排错用） ====="
-          ./gradlew :template:tasks --all 2>&1 | head -80 || true
+          ./gradlew :template:tasks --all 2>&1 | head -100 || true
           echo "===== 开始打包 ====="
-          set +e
-          ./gradlew :template:packageReleaseMtp --stacktrace
-          echo "===== 尝试备用任务名 ====="
-          ./gradlew :template:packageMtp --stacktrace
-          ./gradlew :template:assembleRelease --stacktrace
-          set -e
-          echo "===== 查找产物 ====="
-          find . -name "*.mtp" -type f 2>/dev/null | head -20
-          echo "----- build 目录 -----"
-          ls -R template/build 2>/dev/null | head -60
+          ./gradlew :template:packageReleaseMtp --stacktrace --info 2>&1 | tail -120 || true
+          echo "===== 备用任务 ====="
+          ./gradlew :template:packageMtp --stacktrace 2>&1 | tail -40 || true
+          echo "===== 全量产物查找 ====="
+          find . \( -name "*.mtp" -o -name "*.apk" \) -type f 2>/dev/null | head -20
+          echo "----- template/build 树 -----"
+          ls -R template/build 2>/dev/null | head -80 || true
 
       - name: Collect artifacts
         if: always()
         run: |
           mkdir -p out
-          find . -name "*.mtp" -type f -exec cp {} out/ \; 2>/dev/null || true
+          find . -name "*.mtp" -type f -exec cp -v {} out/ \; 2>/dev/null || true
           echo "=== out 内容 ==="
           ls -la out/ || true
-          # 把日志也存一份，方便排错
-          find template/build -name "*.log" -exec cp {} out/ \; 2>/dev/null || true
+          # 没有 mtp 时把构建日志一起打包，便于定位
+          if [ -z "$(ls -A out 2>/dev/null)" ]; then
+            echo "NO_MTP_PRODUCED" > out/README_无产物.txt
+            find template/build -name "*.log" -exec cp {} out/ \; 2>/dev/null || true
+            find . -name "manifest*.json" -exec cp {} out/ \; 2>/dev/null || true
+          fi
 
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: prod-report-mtp
+          name: prod-report-build
           path: out/
           if-no-files-found: warn
