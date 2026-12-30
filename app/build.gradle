@@ -1,23 +1,23 @@
-// 纯 MT 插件模块：只 apply mt-plugin，不 apply com.android.application
-// AGP 需要 Android SDK，云端未装 SDK 会报 "未找到 id com.android.application"
-apply plugin: 'mt-plugin'
+// 纯 mt-plugin 构建，不 apply com.android.application（云端无 Android SDK）
+plugins {
+    id 'mt-plugin' version '3.0.0-alpha'
+}
 
 mtPlugin {
-    pluginID = "com.a.prodreport"
-    versionCode = 1
-    versionName = "v1.0"
-    name = "生产消耗报表"
-    description = "生产消耗数据录入、统计与查询"
-    interfaces = [
-        "com.a.prodreport.ProdReportMenu"
-    ]
+    // 插件基本信息
+    id = 'com.a.prodreport'
+    name = '生产消耗报表'
+    version = '1.0.0'
+    author = 'ProdReport'
+    description = '生产消耗数据录入与统计报表'
+    minMtVersion = '2.0.0'
+    pluginSdkVersion = 3
 }
 
 dependencies {
     compileOnly files('libs/mt-api.jar')
 }
 
-// 源码放标准路径
 sourceSets {
     main {
         java {
