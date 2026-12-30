@@ -1,25 +1,6 @@
-apply plugin: 'com.android.application'
+// 纯 MT 插件模块：只 apply mt-plugin，不 apply com.android.application
+// AGP 需要 Android SDK，云端未装 SDK 会报 "未找到 id com.android.application"
 apply plugin: 'mt-plugin'
-
-android {
-    namespace 'com.a.prodreport'
-    compileSdk 34
-    defaultConfig {
-        applicationId "com.a.prodreport"
-        minSdk 21
-        targetSdk 34
-        versionCode 1
-        versionName "1.0"
-    }
-    compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
-    }
-}
-
-dependencies {
-    compileOnly files('libs/mt-api.jar')
-}
 
 mtPlugin {
     pluginID = "com.a.prodreport"
@@ -30,4 +11,20 @@ mtPlugin {
     interfaces = [
         "com.a.prodreport.ProdReportMenu"
     ]
+}
+
+dependencies {
+    compileOnly files('libs/mt-api.jar')
+}
+
+// 源码放标准路径
+sourceSets {
+    main {
+        java {
+            srcDirs = ['src/main/java']
+        }
+        resources {
+            srcDirs = ['src/main/assets']
+        }
+    }
 }
