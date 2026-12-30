@@ -1,63 +1,51 @@
-name: Build MT Plugin
-on: [push, workflow_dispatch]
+name: Build ProdReport MTP
 
-permissions:
-  contents: read
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout current repo
+      - name: Checkout
         uses: actions/checkout@v4
-        with:
-          path: current
 
-      - name: Clone official demo
-        run: |
-          git clone --depth 1 https://gitee.com/L-JINBIN/mt-plugin-v3-demo.git demo
-          ls -la demo
-
-      - name: Setup JDK
+      - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Copy project files into demo
-        run: |
-          set -e
-          # 自动寻找 demo 内的模板/示例模块
-          MOD=$(find demo -name build.gradle -not -path '*/build/*' | head -1 | xargs dirname)
-          echo "模块目录: $MOD"
-          mkdir -p "$MOD/src/main/java/com/a/prodreport"
-          mkdir -p "$MOD/src/main/assets/webroot"
-          # 复制入口类
-          cp current/ProdReportMenu.java "$MOD/src/main/java/com/a/prodreport/ProdReportMenu.java"
-          # 复制 webroot 六个文件
-          cp current/webroot/* "$MOD/src/main/assets/webroot/" 2>/dev/null || true
-          echo "当前目录内容:" && ls -R current
-          echo "注入后:" && ls -R "$MOD/src/main"
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build mtp
         run: |
-          set -e
-          cd demo
-          [ -x gradlew ] || chmod +x gradlew
-          ./gradlew tasks --all | grep -i mtp || true
-          ./gradlew :template:packageReleaseMtp || ./gradlew packageReleaseMtp || ./gradlew :template:packageDebugMtp || true
-          find . -name '*.mtp' -not -path '*/build/tmp/*' || true
+          chmod +x gradlew
+          echo "===== 尝试官方任务 template:packageReleaseMtp ====="
+          ./gradlew :template:packageReleaseMtp --stacktrace || true
+          echo "===== 若上一步失败，尝试其他任务名 ====="
+          ./gradlew :app:packageReleaseMtp --stacktrace || true
+          ./gradlew :template:packagePlugin --stacktrace || true
+          ./gradlew :template:build --stacktrace || true
+          echo "===== 产物搜索 ====="
+          find . -name "*.mtp" -o -name "*mt-plugin*" -type d | head -50
 
       - name: Collect artifacts
+        if: always()
         run: |
           mkdir -p out
-          find demo -name '*.mtp' -exec cp {} out/ \; 2>/dev/null || true
-          ls -la out
+          find . -name "*.mtp" -exec cp {} out/ \; 2>/dev/null || true
+          cp template/build/outputs/mt-plugin/* out/ 2>/dev/null || true
+          cp app/build/outputs/mt-plugin/* out/ 2>/dev/null || true
+          ls -R out || true
 
-      - name: Upload artifacts
+      - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: prod-report-mtp
-          path: out/*
+          path: out/
           if-no-files-found: warn
