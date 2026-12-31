@@ -1,17 +1,57 @@
-// Top-level build file where you can add configuration options common to all sub-projects/modules.
-
 plugins {
-    alias(libs.plugins.android.application) apply false
-    alias(libs.plugins.mt.plugin) apply false
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.mt.plugin)
 }
 
-tasks.register('packageReleaseMtpAll') {
-    group = 'Build'
-    description = 'Package all plugin modules'
-    dependsOn subprojects.findAll {
-        it.path.startsWith(':plugins:')
-    }.collect { "${it.path}:packageReleaseMtp" }
-    doLast {
-        println "All plugins packaged successfully."
+// 加快构建速度
+tasks.configureEach { task ->
+    if (task.name.contains("lint")) {
+        task.enabled = false
     }
+}
+
+def javaVersion = JavaVersion.VERSION_17
+
+android {
+    namespace = 'com.a.prodreport'
+    compileSdk = 34
+
+    defaultConfig {
+        //noinspection ExpiredTargetSdkVersion
+        targetSdk = 28
+        minSdk = 21
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles 'proguard-rules.pro'
+        }
+    }
+
+    compileOptions {
+        coreLibraryDesugaringEnabled = true
+        sourceCompatibility javaVersion
+        targetCompatibility javaVersion
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring libs.desugar.jdk.libs
+}
+
+/**
+ * MT 插件配置
+ */
+mtPlugin {
+    pushTarget = "auto"
+    pluginID = "com.a.prodreport"
+    versionCode = 1
+    versionName = "v1.0"
+    name = "生产消耗报表"
+    description = "文本编辑器内打开生产消耗报表页面"
+    // 不填 mainPreference，避免出现无关的插件设置页
+    interfaces = [
+        "com.a.prodreport.ProdReportMenu"
+    ]
 }
