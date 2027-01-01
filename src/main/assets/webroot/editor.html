@@ -101,8 +101,12 @@
   align-items:flex-end; justify-content:center; z-index:100; }
 .ed-mask.center { align-items:center; padding:16px; }
 .ed-dialog { background:#fff; width:100%; max-width:460px; border-radius:14px 14px 0 0;
-  padding:14px 14px 20px; max-height:88vh; overflow:auto; }
-.ed-mask.center .ed-dialog { border-radius:14px; }
+  padding:14px 14px 12px; max-height:86vh; overflow:auto; -webkit-overflow-scrolling:touch; }
+.ed-dialog > .ed-actions { position:sticky; bottom:-12px; background:#fff; padding:10px 0 2px;
+  margin-top:10px; border-top:1px solid #eef0f3; z-index:2; }
+.ed-dialog > .ed-msg { position:sticky; bottom:52px; z-index:2; }
+.ed-mask.center .ed-dialog { border-radius:14px; padding-top:12px; }
+.ed-dialog .ed-tip { margin:4px 0 8px; line-height:1.5; }
 .ed-dialog h3 { margin:2px 0 10px; font-size:16px; text-align:center; }
 .ed-field { margin-bottom:9px; }
 .ed-field label { display:block; font-size:12px; color:#4b5563; margin-bottom:3px; }
@@ -112,14 +116,14 @@
 .ed-row2 { display:flex; gap:8px; }
 .ed-row2 > * { flex:1; }
 .ed-actions { display:flex; gap:8px; margin-top:12px; }
-.ed-actions .ed-btn { flex:1; padding:9px; font-size:14px; }
+.ed-actions .ed-btn { flex:1 1 0; width:50%; min-width:0; padding:9px 4px; font-size:14px; white-space:nowrap; }
 .ed-msg { font-size:12px; margin-top:8px; padding:6px 8px; border-radius:6px; display:none; }
 .ed-msg.ok { background:#dcfce7; color:#166534; display:block; }
 .ed-msg.err { background:#fee2e2; color:#991b1b; display:block; }
 .ed-msg.info { background:#dbeafe; color:#1e40af; display:block; }
 
 /* 导入文本域 */
-.ed-area { width:100%; box-sizing:border-box; height:180px; font-size:12px; font-family:menlo,consolas,monospace;
+.ed-area { width:100%; box-sizing:border-box; height:140px; font-size:12px; font-family:menlo,consolas,monospace;
   border:1px solid #d1d5db; border-radius:6px; padding:8px; }
 .ed-radio { display:flex; gap:10px; font-size:13px; margin:8px 0; }
 .ed-radio label { display:flex; align-items:center; gap:4px; cursor:pointer; }
@@ -163,7 +167,7 @@
   </div>
   <div id="emptyTip" class="ed-empty" style="display:none">暂无记录，点右上角「＋ 新增」开始录入</div>
 
-  <div style="margin-top:12px; display:flex; gap:8px;">
+  <div class="ed-actions" style="margin-top:12px; display:flex; gap:8px; flex-wrap:nowrap;">
     <button class="ed-btn primary" id="btnSave" style="flex:1">💾 保存到本机</button>
     <button class="ed-btn danger" id="btnClear">🗑 清空全部</button>
   </div>
@@ -268,27 +272,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  // 关键修复：DB 可能为 undefined（bridge.js 在 WebView 里初始化失败/被拦），
-  // 这里兜一套空实现，保证后面所有按钮绑定不会因为 DB 为 null 而整体中断。
-  var _realDB = window.DataBridge || {};
-  function _emptyStats() { return { total: 0, teams: {} }; }
-  var DB = {
-    getData: function () { try { return _realDB.getData ? _realDB.getData() : []; } catch (e) { return []; } },
-    addRecord: function (r) { if (_realDB.addRecord) return _realDB.addRecord(r); },
-    updateRecord: function (i, r) { if (_realDB.updateRecord) return _realDB.updateRecord(i, r); },
-    deleteRecord: function (i) { if (_realDB.deleteRecord) return _realDB.deleteRecord(i); },
-    persist: function () { try { return _realDB.persist ? _realDB.persist() : false; } catch (e) { return false; } },
-    resetToFactory: function () { return _realDB.resetToFactory ? _realDB.resetToFactory() : 0; },
-    clearAll: function () { if (_realDB.clearAll) _realDB.clearAll(); },
-    factoryCount: function () { return _realDB.factoryCount ? _realDB.factoryCount() : 0; },
-    exportJS: function () { return _realDB.exportJS ? _realDB.exportJS() : ''; },
-    exportJSON: function () { return _realDB.exportJSON ? _realDB.exportJSON() : '[]'; },
-    importText: function (t, m) { return _realDB.importText ? _realDB.importText(t, m) : { added: 0, updated: 0, total: 0 }; },
-    stats: function () { try { return _realDB.stats ? _realDB.stats() : _emptyStats(); } catch (e) { return _emptyStats(); } }
-  };
-  if (!window.DataBridge) {
-    try { console.warn('[editor] DataBridge 未就绪，使用空实现兜底，按钮仍可点击'); } catch (e) {}
-  }
+  var DB = window.DataBridge;
   var editIndex = -1;   // -1 = 新增，>=0 = 编辑第几条
   var teams = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : ['甲班','乙班','丙班','丁班'];
 
@@ -297,40 +281,18 @@
     el.textContent = text || '';
     if (!text) el.className = 'ed-msg';
   }
-  function val(id) { var el = $(id); return el ? String(el.value || '').trim() : ''; }
+  function val(id) { return $(id).value.trim(); }
   function numOrNull(id) {
-    var el = $(id); if (!el) return null;
-    var v = String(el.value || '').trim();
+    var v = $(id).value.trim();
     if (v === '') return null;
     var n = parseFloat(v);
     return isNaN(n) ? null : n;
   }
-  // 安全绑定：元素不存在只告警，不抛错；回调抛错弹明确提示，绝不连累其它按钮
-  function on(id, evt, fn) {
-    var el = $(id);
-    if (!el) { try { console.warn('[editor] 元素缺失，绑定跳过：' + id); } catch (e) {} return; }
-    el.addEventListener(evt, function () {
-      try { fn.apply(this, arguments); }
-      catch (err) {
-        try { alert('操作失败[' + id + ']：(见下方)\n' + (err && err.message ? err.message : err)); }
-        catch (e2) {}
-      }
-    });
-  }
 
   /* ---------- 列表渲染 ---------- */
   function render() {
-    try { renderInner(); }
-    catch (e) {
-      try { console.error('[editor] render失败：', e); } catch (e2) {}
-      var tip = $('emptyTip');
-      if (tip) { tip.style.display = 'block'; tip.textContent = '列表渲染异常：' + (e && e.message ? e.message : e) + '（点＋新增仍可录入）'; }
-    }
-  }
-  function renderInner() {
     var rows = DB.getData();
     var tb = $('tbody');
-    if (!tb) return;
     tb.innerHTML = '';
     var html = [];
     for (var i = 0; i < rows.length; i++) {
@@ -396,7 +358,7 @@
   function waterTxt(v) { return formatWater(v); }
 
   // 列表按钮事件委托
-  on('tbody', 'click', function (e) {
+  $('tbody').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-act]');
     if (!b) return;
     var i = parseInt(b.getAttribute('data-i'), 10);
@@ -417,8 +379,7 @@
     // 直接重写：借助 clearAll + addRecord
     DB.clearAll();
     rows.forEach(function (r) { DB.addRecord(r); });
-    try { render(); } catch (e) { try { alert('首次渲染失败：' + (e && e.message ? e.message : e)); } catch (e2) {} }
-  try { console.log('[editor] 按钮绑定完成，DataBridge=' + (window.DataBridge ? 'ok' : '缺失')); } catch (e) {}
+    render();
   }
 
   /* ---------- 编辑弹窗 ---------- */
@@ -451,19 +412,19 @@
 
   function closeEdit() { $('editMask').style.display = 'none'; }
 
-  on('btnAdd', 'click', function () { openEdit(-1); });
-  on('btnEditCancel', 'click', closeEdit);
-  on('editMask', 'click', function (e) { if (e.target === $('editMask')) closeEdit(); });
+  $('btnAdd').addEventListener('click', function () { openEdit(-1); });
+  $('btnEditCancel').addEventListener('click', closeEdit);
+  $('editMask').addEventListener('click', function (e) { if (e.target === $('editMask')) closeEdit(); });
 
   // 类型切换：检维修自动清空消耗
-  on('f类型', 'change', function () {
+  $('f类型').addEventListener('change', function () {
     if (this.value === '检维修') {
       ['f蒸汽消耗','f糖浆加量','f水消耗','f电消耗'].forEach(function (id) { $(id).value = ''; });
     }
   });
 
   // 日期快捷
-  on('quickDate', 'click', function (e) {
+  $('quickDate').addEventListener('click', function (e) {
     var s = e.target.getAttribute('data-d');
     if (!s) return;
     var d = new Date();
@@ -471,7 +432,7 @@
     $('f日期').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   });
 
-  on('btnEditSave', 'click', function () {
+  $('btnEditSave').addEventListener('click', function () {
     var rec = {
       日期: val('f日期'),
       班组: val('f班组'),
@@ -494,38 +455,36 @@
     else DB.addRecord(rec);
     DB.persist();
     closeEdit();
-    try { render(); } catch (e) { try { alert('首次渲染失败：' + (e && e.message ? e.message : e)); } catch (e2) {} }
-  try { console.log('[editor] 按钮绑定完成，DataBridge=' + (window.DataBridge ? 'ok' : '缺失')); } catch (e) {}
+    render();
   });
 
   /* ---------- 保存 / 清空 / 复位 ---------- */
-  on('btnSave', 'click', function () {
+  $('btnSave').addEventListener('click', function () {
     var ok = DB.persist();
     alert(ok ? '✅ 已保存到本机，返回报表即可看到最新统计' : '❌ 保存失败（本地存储不可用）');
   });
 
-  on('btnClear', 'click', function () {
+  $('btnClear').addEventListener('click', function () {
     if (confirm('确认【彻底清空】全部记录？\n\n清空后为 0 条，不会自动恢复出厂数据。\n想回到 data.js 自带数据请用「↺ 复位」。\n\n建议先导出备份。')) {
       DB.clearAll(); render();
     }
   });
 
-  on('btnReset', 'click', function () {
+  $('btnReset').addEventListener('click', function () {
     if (confirm('恢复成 data.js 自带数据（当前 ' + (window.DB && DB.getData ? DB.getData().length : 0) + ' 条将被覆盖）？\n\n将载入 ' + (window.DB && DB.factoryCount ? DB.factoryCount() : 0) + ' 条出厂记录。')) {
       var n = DB.resetToFactory();
-      try { render(); } catch (e) { try { alert('首次渲染失败：' + (e && e.message ? e.message : e)); } catch (e2) {} }
-  try { console.log('[editor] 按钮绑定完成，DataBridge=' + (window.DataBridge ? 'ok' : '缺失')); } catch (e) {}
+      render();
       alert('已恢复为 data.js 出厂数据，共 ' + n + ' 条');
     }
   });
 
   /* ---------- 导出 ---------- */
-  on('btnExport', 'click', function () {
+  $('btnExport').addEventListener('click', function () {
     msg($('expMsg'), '');
     $('expMask').style.display = 'flex';
   });
-  on('btnExpCancel', 'click', function () { $('expMask').style.display = 'none'; });
-  on('expMask', 'click', function (e) { if (e.target === $('expMask')) this.style.display = 'none'; });
+  $('btnExpCancel').addEventListener('click', function () { $('expMask').style.display = 'none'; });
+  $('expMask').addEventListener('click', function (e) { if (e.target === $('expMask')) this.style.display = 'none'; });
 
   /* 导出：APK 内 <a download> 不触发下载，一律走原生保存+分享；网页环境才用浏览器下载 */
   function download(filename, text, mime) {
@@ -559,17 +518,17 @@
     return native ? '❌ 导出失败，请改用「📋 复制 data.js 到剪贴板」' : '❌ 导出失败（浏览器拦截了下载），请改用「📋 复制 data.js 到剪贴板」';
   }
 
-  on('btnDoExportJS', 'click', function () {
+  $('btnDoExportJS').addEventListener('click', function () {
     var ok = false;
     try { ok = download('data.js', DB.exportJS(), 'text/javascript'); } catch (e) { ok = false; }
     msg($('expMsg'), exportTip('data.js', ok), ok ? 'ok' : 'err');
   });
-  on('btnDoExportJSON', 'click', function () {
+  $('btnDoExportJSON').addEventListener('click', function () {
     var ok = false;
     try { ok = download('data.json', DB.exportJSON(), 'application/json'); } catch (e) { ok = false; }
     msg($('expMsg'), exportTip('data.json', ok), ok ? 'ok' : 'err');
   });
-  on('btnExpCopy', 'click', function () {
+  $('btnExpCopy').addEventListener('click', function () {
     var txt = DB.exportJS();
     var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
     if (window.NativeBridge && window.NativeBridge.copyText) {
@@ -589,24 +548,24 @@
   }
 
   /* ---------- 导入 ---------- */
-  on('btnImport', 'click', function () {
+  $('btnImport').addEventListener('click', function () {
     msg($('impMsg'), '');
     resetFileInput();
     $('impMask').style.display = 'flex';
   });
-  on('btnImpCancel', 'click', function () { $('impMask').style.display = 'none'; });
-  on('impMask', 'click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
+  $('btnImpCancel').addEventListener('click', function () { $('impMask').style.display = 'none'; });
+  $('impMask').addEventListener('click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
 
   var picking = false;
   function resetFileInput(){
     try { var fi = $('fileInput'); if (fi) fi.value = ''; } catch (e) {}
   }
-  on('btnPickFile', 'click', function () {
+  $('btnPickFile').addEventListener('click', function () {
     resetFileInput();
     picking = true;
     try { $('fileInput').click(); } catch (e) { picking = false; }
   });
-  on('fileInput', 'change', function () {
+  $('fileInput').addEventListener('change', function () {
     if (!picking) return;          // 忽略非主动触发的回调
     picking = false;
     var self = this;
@@ -639,7 +598,7 @@
     }
   })();
   // 确认导入（v12 删粘贴按钮时误删，这里补回）
-  on('btnDoImport', 'click', function () {
+  $('btnDoImport').addEventListener('click', function () {
     var txt = ($('impText').value || '').trim();
     if (!txt) { msg($('impMsg'), '请先选择文件，或长按输入框粘贴内容', 'warn'); return; }
     var mode = 'replace';
@@ -662,8 +621,7 @@
   });
 
   /* ---------- 启动 ---------- */
-  try { render(); } catch (e) { try { alert('首次渲染失败：' + (e && e.message ? e.message : e)); } catch (e2) {} }
-  try { console.log('[editor] 按钮绑定完成，DataBridge=' + (window.DataBridge ? 'ok' : '缺失')); } catch (e) {}
+  render();
 })();
 </script>
 </body>
