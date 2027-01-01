@@ -429,24 +429,6 @@ showPasswordGate().then(() => {
       ? DataBridge.getData()
       : PRODUCTION_DATA;
     renderAll(src);
-    // 文件层异步到位后，若数据有变化则重渲染（首页条数/统计同步刷新）
-    try {
-      window.onFileDataReady = function () {
-        try {
-          const now = DataBridge.getData();
-          const changed = now.length !== (window.__lastCount || 0);
-          window.__lastCount = now.length;
-          if (changed && typeof renderAll === 'function') renderAll();
-        } catch (e) {}
-      };
-      if (false) {
-        DataBridge.whenFileReady(function (changed) {
-          if (!changed) return;
-          const s2 = DataBridge.getData ? DataBridge.getData() : PRODUCTION_DATA;
-          renderAll(s2);
-        });
-      }
-    } catch (e) {}
   }
 });
 </script>
