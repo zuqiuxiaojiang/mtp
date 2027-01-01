@@ -38,6 +38,7 @@ android {
 
 dependencies {
     coreLibraryDesugaring libs.desugar.jdk.libs
+    compileOnly files("mt-api.jar")
 }
 
 /**
