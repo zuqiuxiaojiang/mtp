@@ -32,6 +32,6 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
     @Override
     public void onMenuClick(PluginUI pluginUI, TextEditor textEditor) {
         pluginUI.getContext().openBuiltinBrowser(
-                "file:///android_asset/webroot/index.html", true);
+                "file:///android_asset/webroot/index.html", true); // 三斜杠，禁止加 http:// 前缀
     }
 }
