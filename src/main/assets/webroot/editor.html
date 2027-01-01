@@ -267,8 +267,27 @@
 (function () {
   'use strict';
 
-  var $ = function (id) { return document.getElementById(id); };
-  var DB = window.DataBridge;
+  var $ = function (id) {
+    var el = document.getElementById(id);
+    if (!el) { if (window.console) console.warn('[editor] 缺少元素: ' + id); }
+    return el;
+  };
+  function setVal(id, v) { var el = $(id); if (el) el.value = v; }
+  function getVal(id) { var el = $(id); return el ? String(el.value).trim() : ''; }
+  // 元素不存在时绑定不抛异常（某处报错会让它后面的按钮全部失效）
+  var _missing = [];
+  function _on(id, ev, fn) {
+    var el = $(id);
+    if (!el) { _missing.push(id); return; }
+    el.addEventListener(ev, fn);
+  }
+  function _must(ids) {
+    var miss = ids.filter(function (id) { return !$(id); });
+    if (miss.length) { alert('页面元素缺失，请退出报表重新进入：\n' + miss.join(', ')); return false; }
+    return true;
+  }
+  var DB = window.DataBridge || null;
+  if (!DB && window.console) console.warn('[editor] DataBridge 未就绪');
   var editIndex = -1;   // -1 = 新增，>=0 = 编辑第几条
   var teams = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : ['甲班','乙班','丙班','丁班'];
 
@@ -277,11 +296,10 @@
     el.textContent = text || '';
     if (!text) el.className = 'ed-msg';
   }
-  function val(id) { var e = $(id); return e ? e.value.trim() : ''; }
-  function setVal(id, v) { var e = $(id); if (e) e.value = v; }
+  function val(id) { return getVal(id); }
   function numOrNull(id) {
-    var _e = $(id); if (!_e) return null;
-    var v = _e.value.trim();
+    var el = $(id); if (!el) return null;
+    var v = String(el.value).trim();
     if (v === '') return null;
     var n = parseFloat(v);
     return isNaN(n) ? null : n;
@@ -356,7 +374,7 @@
   function waterTxt(v) { return formatWater(v); }
 
   // 列表按钮事件委托
-  $('tbody').addEventListener('click', function (e) {
+  _on('tbody','click', function (e) {
     var b = e.target.closest('button[data-act]');
     if (!b) return;
     var i = parseInt(b.getAttribute('data-i'), 10);
@@ -383,25 +401,25 @@
   /* ---------- 编辑弹窗 ---------- */
   function openEdit(idx) {
     editIndex = idx;
-    var sel = $('fTeam'); if (!sel) { alert('页面未就绪，请退出报表重新进入'); return; }
+    var sel = $('fTeam');
     sel.innerHTML = teams.map(function (t) { return '<option>' + t + '</option>'; }).join('');
     if (idx >= 0) {
       var r = DB.getData()[idx];
       $('editTitle').textContent = '编辑记录';
-      setVal('fDate', r.日期 || '');
+      $('fDate').value = r.日期 || '';
       sel.value = r.班组 || teams[0];
-      setVal('fType', r.类型 || '正常');
-      setVal('fSteam', r.蒸汽消耗 === null ? '' : r.蒸汽消耗);
-      setVal('fSyrup', r.糖浆加量 === null ? '' : r.糖浆加量);
-      setVal('fWater', r.水消耗 === null ? '' : r.水消耗);
-      setVal('fElec', r.电消耗 === null ? '' : r.电消耗);
-      setVal('fMoist', r.水分 === null ? '' : r.水分);
+      $('fType').value = r.类型 || '正常';
+      $('fSteam').value = r.蒸汽消耗 === null ? '' : r.蒸汽消耗;
+      $('fSyrup').value = r.糖浆加量 === null ? '' : r.糖浆加量;
+      $('fWater').value = r.水消耗 === null ? '' : r.水消耗;
+      $('fElec').value = r.电消耗 === null ? '' : r.电消耗;
+      $('fMoist').value = r.水分 === null ? '' : r.水分;
     } else {
       $('editTitle').textContent = '新增记录';
       var d = new Date();
-      setVal('fDate', d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'));
+      $('fDate').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
       sel.value = teams[0];
-      setVal('fType', '正常');
+      $('fType').value = '正常';
       ['fSteam','fSyrup','fWater','fElec','fMoist'].forEach(function (id) { $(id).value = ''; });
     }
     msg($('editMsg'), '');
@@ -410,31 +428,27 @@
 
   function closeEdit() { $('editMask').style.display = 'none'; }
 
-  if (DB && DB.whenFileReady) DB.whenFileReady(function () { try { render(); } catch (e) {} });
-  $('btnAdd').addEventListener('click', function () {
-    try { openEdit(-1); }
-    catch (err) { alert('新增打开失败：' + (err && err.message ? err.message : err)); }
-  });
-  $('btnEditCancel').addEventListener('click', closeEdit);
-  $('editMask').addEventListener('click', function (e) { if (e.target === $('editMask')) closeEdit(); });
+  _on('btnAdd','click', function () { openEdit(-1); });
+  _on('btnEditCancel','click', closeEdit);
+  _on('editMask','click', function (e) { if (e.target === $('editMask')) closeEdit(); });
 
   // 类型切换：检维修自动清空消耗
-  $('fType').addEventListener('change', function () {
+  _on('fType','change', function () {
     if (this.value === '检维修') {
       ['fSteam','fSyrup','fWater','fElec'].forEach(function (id) { $(id).value = ''; });
     }
   });
 
   // 日期快捷
-  $('quickDate').addEventListener('click', function (e) {
+  _on('quickDate','click', function (e) {
     var s = e.target.getAttribute('data-d');
     if (!s) return;
     var d = new Date();
     d.setDate(d.getDate() + parseInt(s, 10));
-    setVal('fDate', d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'));
+    $('fDate').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   });
 
-  $('btnEditSave').addEventListener('click', function () {
+  _on('btnEditSave','click', function () {
     var rec = {
       日期: val('fDate'),
       班组: val('fTeam'),
@@ -461,18 +475,18 @@
   });
 
   /* ---------- 保存 / 清空 / 复位 ---------- */
-  $('btnSave').addEventListener('click', function () {
+  _on('btnSave','click', function () {
     var ok = DB.persist();
     alert(ok ? '✅ 已保存到本机，返回报表即可看到最新统计' : '❌ 保存失败（本地存储不可用）');
   });
 
-  $('btnClear').addEventListener('click', function () {
+  _on('btnClear','click', function () {
     if (confirm('确认【彻底清空】全部记录？\n\n清空后为 0 条，不会自动恢复出厂数据。\n想回到 data.js 自带数据请用「↺ 复位」。\n\n建议先导出备份。')) {
       DB.clearAll(); render();
     }
   });
 
-  $('btnReset').addEventListener('click', function () {
+  _on('btnReset','click', function () {
     if (confirm('恢复成 data.js 自带数据（当前 ' + (window.DB && DB.getData ? DB.getData().length : 0) + ' 条将被覆盖）？\n\n将载入 ' + (window.DB && DB.factoryCount ? DB.factoryCount() : 0) + ' 条出厂记录。')) {
       var n = DB.resetToFactory();
       render();
@@ -481,12 +495,12 @@
   });
 
   /* ---------- 导出 ---------- */
-  $('btnExport').addEventListener('click', function () {
+  _on('btnExport','click', function () {
     msg($('expMsg'), '');
     $('expMask').style.display = 'flex';
   });
-  $('btnExpCancel').addEventListener('click', function () { $('expMask').style.display = 'none'; });
-  $('expMask').addEventListener('click', function (e) { if (e.target === $('expMask')) this.style.display = 'none'; });
+  _on('btnExpCancel','click', function () { $('expMask').style.display = 'none'; });
+  _on('expMask','click', function (e) { if (e.target === $('expMask')) this.style.display = 'none'; });
 
   /* 导出：APK 内 <a download> 不触发下载，一律走原生保存+分享；网页环境才用浏览器下载 */
   function download(filename, text, mime) {
@@ -520,17 +534,17 @@
     return native ? '❌ 导出失败，请改用「📋 复制 data.js 到剪贴板」' : '❌ 导出失败（浏览器拦截了下载），请改用「📋 复制 data.js 到剪贴板」';
   }
 
-  $('btnDoExportJS').addEventListener('click', function () {
+  _on('btnDoExportJS','click', function () {
     var ok = false;
     try { ok = download('data.js', DB.exportJS(), 'text/javascript'); } catch (e) { ok = false; }
     msg($('expMsg'), exportTip('data.js', ok), ok ? 'ok' : 'err');
   });
-  $('btnDoExportJSON').addEventListener('click', function () {
+  _on('btnDoExportJSON','click', function () {
     var ok = false;
     try { ok = download('data.json', DB.exportJSON(), 'application/json'); } catch (e) { ok = false; }
     msg($('expMsg'), exportTip('data.json', ok), ok ? 'ok' : 'err');
   });
-  $('btnExpCopy').addEventListener('click', function () {
+  _on('btnExpCopy','click', function () {
     var txt = DB.exportJS();
     var done = function (ok) { msg($('expMsg'), ok ? '✅ 已复制，可粘贴到工程 data.js' : '复制失败，请改用导出文件', ok ? 'ok' : 'err'); };
     if (window.NativeBridge && window.NativeBridge.copyText) {
@@ -550,24 +564,24 @@
   }
 
   /* ---------- 导入 ---------- */
-  $('btnImport').addEventListener('click', function () {
+  _on('btnImport','click', function () {
     msg($('impMsg'), '');
     resetFileInput();
     $('impMask').style.display = 'flex';
   });
-  $('btnImpCancel').addEventListener('click', function () { $('impMask').style.display = 'none'; });
-  $('impMask').addEventListener('click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
+  _on('btnImpCancel','click', function () { $('impMask').style.display = 'none'; });
+  _on('impMask','click', function (e) { if (e.target === $('impMask')) this.style.display = 'none'; });
 
   var picking = false;
   function resetFileInput(){
     try { var fi = $('fileInput'); if (fi) fi.value = ''; } catch (e) {}
   }
-  $('btnPickFile').addEventListener('click', function () {
+  _on('btnPickFile','click', function () {
     resetFileInput();
     picking = true;
     try { $('fileInput').click(); } catch (e) { picking = false; }
   });
-  $('fileInput').addEventListener('change', function () {
+  _on('fileInput','change', function () {
     if (!picking) return;          // 忽略非主动触发的回调
     picking = false;
     var self = this;
@@ -600,7 +614,7 @@
     }
   })();
   // 确认导入（v12 删粘贴按钮时误删，这里补回）
-  $('btnDoImport').addEventListener('click', function () {
+  _on('btnDoImport','click', function () {
     var txt = ($('impText').value || '').trim();
     if (!txt) { msg($('impMsg'), '请先选择文件，或长按输入框粘贴内容', 'warn'); return; }
     var mode = 'replace';
@@ -625,6 +639,7 @@
   /* ---------- 启动 ---------- */
   render();
 })();
+  if (_missing.length && window.console) console.warn('[editor] 未绑定元素: ' + _missing.join(', '));
 </script>
 </body>
 </html>
