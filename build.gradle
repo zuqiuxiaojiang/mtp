@@ -24,7 +24,7 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false   # 插件建议关闭压缩，避免接口类被裁剪导致菜单不显示
+            minifyEnabled false // 插件建议关闭压缩，避免接口类被裁剪导致菜单不显示
             proguardFiles 'proguard-rules.pro'
         }
     }
