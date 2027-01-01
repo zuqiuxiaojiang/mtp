@@ -204,7 +204,7 @@
     </div>
     <div class="ed-field">
       <label>水分（0=无料样；123标准2合格 / 考核标准10.8~11.8合格）</label>
-      <input type="number" step="any" id="fMoisture" placeholder="留空=👌">
+      <input type="number" step="any" id="fMoist" placeholder="留空=👌">
       <div class="hint">判定随 config.js 的 waterStandard 切换：123标准（0自动≤5时/1强制）2合格、&lt;2偏干、&gt;2偏潮；考核标准（2）10.8~11.8合格、&lt;10.8偏干、&gt;11.8偏潮；0=无料样</div>
     </div>
     <div class="ed-msg" id="editMsg"></div>
@@ -267,7 +267,9 @@
 (function () {
   'use strict';
 
-  var $ = function (id) { return document.getElementById(id); };
+  var $ = function (id) { var e = document.getElementById(id); if (!e) { console.warn('missing element: ' + id); } return e; };
+  function setVal(id, v) { var e = $(id); if (e) e.value = v; }
+  function getVal(id) { var e = $(id); return e ? String(e.value || '').trim() : ''; }
   var DB = window.DataBridge;
   var editIndex = -1;   // -1 = 新增，>=0 = 编辑第几条
   var teams = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : ['甲班','乙班','丙班','丁班'];
@@ -277,9 +279,9 @@
     el.textContent = text || '';
     if (!text) el.className = 'ed-msg';
   }
-  function val(id) { return $(id).value.trim(); }
+  function val(id) { return getVal(id); }
   function numOrNull(id) {
-    var v = $(id).value.trim();
+    var v = getVal(id);
     if (v === '') return null;
     var n = parseFloat(v);
     return isNaN(n) ? null : n;
@@ -379,30 +381,29 @@
   }
 
   /* ---------- 编辑弹窗 ---------- */
-  function setVal(id, v) { var el = $(id); if (el) el.value = v; }
   function openEdit(idx) {
     editIndex = idx;
     var sel = $('fTeam');
-    if (!sel) { alert('页面未就绪，请退出重进'); return; }
+    if (!sel) { alert('页面未就绪，请退出报表重新进入'); return; }
     sel.innerHTML = teams.map(function (t) { return '<option>' + t + '</option>'; }).join('');
     if (idx >= 0) {
       var r = DB.getData()[idx];
       $('editTitle').textContent = '编辑记录';
-      setVal('fDate', r.日期 || '');
+      $('fDate').value = r.日期 || '';
       sel.value = r.班组 || teams[0];
-      setVal('fType', r.类型 || '正常');
+      $('fType').value = r.类型 || '正常';
       $('fSteam').value = r.蒸汽消耗 === null ? '' : r.蒸汽消耗;
       $('fSyrup').value = r.糖浆加量 === null ? '' : r.糖浆加量;
       $('fWater').value = r.水消耗 === null ? '' : r.水消耗;
       $('fElec').value = r.电消耗 === null ? '' : r.电消耗;
-      $('fMoisture').value = r.水分 === null ? '' : r.水分;
+      $('fMoist').value = r.水分 === null ? '' : r.水分;
     } else {
       $('editTitle').textContent = '新增记录';
       var d = new Date();
       $('fDate').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
       sel.value = teams[0];
       $('fType').value = '正常';
-      ['fSteam','fSyrup','fWater','fElec','fMoisture'].forEach(function (id) { $(id).value = ''; });
+      ['fSteam','fSyrup','fWater','fElec','fMoist'].forEach(function (id) { $(id).value = ''; });
     }
     msg($('editMsg'), '');
     $('editMask').style.display = 'flex';
@@ -439,7 +440,7 @@
       糖浆加量: numOrNull('fSyrup'),
       水消耗: numOrNull('fWater'),
       电消耗: numOrNull('fElec'),
-      水分: numOrNull('fMoisture')
+      水分: numOrNull('fMoist')
     };
     if (!rec.日期) { msg($('editMsg'), '请填写日期', 'err'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.日期)) { msg($('editMsg'), '日期格式应为 YYYY-MM-DD', 'err'); return; }
