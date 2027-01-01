@@ -2,7 +2,7 @@ package com.a.prodreport;
 
 import android.graphics.drawable.Drawable;
 import androidx.annotation.Nullable;
-import bin.mt.plugin.api.PluginUI;
+import bin.mt.plugin.api.ui.PluginUI;
 import bin.mt.plugin.api.drawable.MaterialIcons;
 import bin.mt.plugin.api.editor.BaseTextEditorToolMenu;
 import bin.mt.plugin.api.editor.TextEditor;
