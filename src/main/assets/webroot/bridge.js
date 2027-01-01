@@ -104,28 +104,34 @@ window.DataBridge = (function () {
    *  这里把数据同步 POST 到本地 HTTP 服务的 report-data.json，读取时先拉文件。
    *  文件层不可用时自动回落到 localStorage，保证任何环境都能用。 */
   var API_DATA = '/api/data';
+  try { window.__DB_API__ = null; } catch (e) {}
   var _fileOK = true;           // 文件层是否可用（一次失败后降级）
   var _loadedFrom = 'factory'; // 数据来源标记：file / ls / factory
 
+  function fileLoadSync() {
+    // 【重要】MT 内置 WebView 禁止同步 XHR，同步请求会直接抛异常并中断整个
+    // DataBridge 构建（表现为页面上所有按钮失效）。这里一律不再发同步请求，
+    // 文件数据改由 fileLoadAsync() 在启动后异步拉取并回填。
+    return null;
+  }
+
   function fileLoadAsync(cb) {
-    // 异步拉文件数据（同步 XHR 会被 WebView 拦截并抛异常，导致整个
-    // DataBridge 建不起来、页面按钮全部失效），所以只走异步。
-    if (!_fileOK) { cb(null); return; }
+    if (!_fileOK) { cb && cb(null); return; }
     try {
       var x = new XMLHttpRequest();
       x.open('GET', API_DATA, true);
       x.onreadystatechange = function () {
         if (x.readyState !== 4) return;
-        try {
-          if (x.status >= 200 && x.status < 300) {
+        if (x.status >= 200 && x.status < 300) {
+          try {
             var arr = JSON.parse(x.responseText || '[]');
-            cb(Array.isArray(arr) ? arr : null);
-          } else { cb(null); }
-        } catch (e) { cb(null); }
+            cb && cb(Array.isArray(arr) ? arr : null);
+          } catch (e) { _fileOK = false; cb && cb(null); }
+        } else { cb && cb(null); }
       };
-      x.onerror = function () { _fileOK = false; cb(null); };
+      x.onerror = function () { _fileOK = false; cb && cb(null); };
       x.send(null);
-    } catch (e) { _fileOK = false; cb(null); }
+    } catch (e) { _fileOK = false; cb && cb(null); }
   }
 
   function fileSave(arr) {
@@ -140,35 +146,39 @@ window.DataBridge = (function () {
     } catch (e) { _fileOK = false; return false; }
   }
 
-  // 文件数据到手后调用：以文件为准覆盖当前库并刷新页面
-  function applyFileData(arr) {
-    if (!Array.isArray(arr)) return false;
-    _data = arr.map(normalize);
-    _loadedFrom = 'file';
-    lsSet(SIG_KEY, sigOf(factoryData()));
-    lsRemove(CLEAR_KEY);
-    lsSet(STORE_KEY, _data);
-    syncGlobal();
-    if (typeof window.onFileDataReady === 'function') {
-      try { window.onFileDataReady(); } catch (e) {}
-    }
-    return true;
-  }
-
   /* ---------- 初始化 ---------- */
 
   // 启动：localStorage 有存档用存档，否则用出厂数据
   function init() {
+    try {
+      if (window.__DB_BOOTSTRAPPED__) return window.__DB_API__;
+    } catch (e) {}
     captureFactory();                 // 先冻结合厂数据，再往下走
     var cur = factoryData();
     var curSig = sigOf(cur);
     var saved = lsGet(STORE_KEY);
 
-    // 【文件层】先用 localStorage/出厂数据秒开（保证按钮立刻可用），
-    // 再异步拉文件数据，到了就以文件为准并触发 window.onFileDataReady 刷新。
-    fileLoadAsync(function (fileData) {
-      if (Array.isArray(fileData)) applyFileData(fileData);
-    });
+    // 【文件层优先】本地 JSON 文件有数据就用它（跨页面/重进都在）
+    var fileData = fileLoadSync();
+    if (fileData && fileData.length) {
+      _data = fileData.map(normalize);
+      _loadedFrom = 'file';
+      lsSet(SIG_KEY, curSig);
+      lsRemove(CLEAR_KEY);
+      syncGlobal();
+      // 顺手把文件数据回写一份到 localStorage，双保险
+      lsSet(STORE_KEY, _data);
+      return _data;
+    }
+    // 文件存在但为空数组（用户主动清空过）→ 保持空，不回落出厂
+    if (fileData && fileData.length === 0) {
+      _data = [];
+      _loadedFrom = 'file';
+      lsSet(SIG_KEY, curSig);
+      lsRemove(CLEAR_KEY);
+      syncGlobal();
+      return _data;
+    }
 
     // 出厂快照自愈：旧版首次启动把当时的 data.js 钉进 localStorage，
     // 之后 data.js 增补数据也读不到，"清空/复位"总是回到旧条数。
@@ -184,9 +194,31 @@ window.DataBridge = (function () {
     lsSet(SIG_KEY, curSig);
     lsRemove(CLEAR_KEY);
     // 首次（文件还没有）：把当前数据落一份到文件，后续就以文件为准
-    if (_loadedFrom !== 'file') fileSave(_data);
+    fileSave(_data);
     syncGlobal();
+    scheduleFilePull();
     return _data;
+  }
+
+  // 启动后异步拉一次文件数据：文件有内容则以文件为准并回填，同时通知页面重渲染
+  function scheduleFilePull() {
+    try {
+      fileLoadAsync(function (arr) {
+        try {
+          if (arr && arr.length) {
+            _data = arr.map(normalize);
+            _loadedFrom = 'file';
+            lsSet(STORE_KEY, _data);
+            lsSet(SIG_KEY, sigOf(factoryData()));
+            lsRemove(CLEAR_KEY);
+          } else if (arr && arr.length === 0) {
+            _data = []; _loadedFrom = 'file';
+          }
+          syncGlobal();
+          if (typeof window.onFileDataReady === 'function') window.onFileDataReady(_loadedFrom);
+        } catch (e) {}
+      });
+    } catch (e) {}
   }
 
   // 只用于识别「data.js 文件本身被换过」：条数 + 首末两条 日期|班组。
@@ -478,7 +510,8 @@ window.DataBridge = (function () {
   }
 
   /* ---------- 启动 ---------- */
-  init();
+  var _api = init();
+  try { window.__DB_API__ = _api; window.__DB_BOOTSTRAPPED__ = true; } catch (e) {}
 
   return {
     getData: getData,
@@ -496,7 +529,7 @@ window.DataBridge = (function () {
     parseImport: parseImport,
     importText: importText,
     stats: stats,
-    loadedFrom: function () { return _loadedFrom; },
+    retryFilePull: scheduleFilePull,
     FIELDS: FIELDS,
     NUM_FIELDS: NUM_FIELDS
   };
