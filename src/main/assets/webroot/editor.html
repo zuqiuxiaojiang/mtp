@@ -175,7 +175,7 @@
     <h3 id="editTitle">新增记录</h3>
     <div class="ed-field">
       <label>日期</label>
-      <input type="date" id="fDate">
+      <input type="date" id="f日期">
       <div class="ed-quick" id="quickDate">
         <span data-d="0">今天</span><span data-d="-1">昨天</span><span data-d="1">明天</span>
       </div>
@@ -183,11 +183,11 @@
     <div class="ed-row2">
       <div class="ed-field">
         <label>班组</label>
-        <select id="fTeam"></select>
+        <select id="f班组"></select>
       </div>
       <div class="ed-field">
         <label>类型</label>
-        <select id="fType">
+        <select id="f类型">
           <option value="正常">正常</option>
           <option value="检维修">检维修</option>
         </select>
@@ -195,16 +195,16 @@
       </div>
     </div>
     <div class="ed-row2">
-      <div class="ed-field"><label>蒸汽消耗</label><input type="number" step="any" id="fSteam" placeholder="如 250"></div>
-      <div class="ed-field"><label>糖浆加量</label><input type="number" step="any" id="fSyrup" placeholder="如 94"></div>
+      <div class="ed-field"><label>蒸汽消耗</label><input type="number" step="any" id="f蒸汽消耗" placeholder="如 250"></div>
+      <div class="ed-field"><label>糖浆加量</label><input type="number" step="any" id="f糖浆加量" placeholder="如 94"></div>
     </div>
     <div class="ed-row2">
-      <div class="ed-field"><label>水消耗</label><input type="number" step="any" id="fWater" placeholder="如 44.4"></div>
-      <div class="ed-field"><label>电消耗</label><input type="number" step="any" id="fElec" placeholder="如 9474"></div>
+      <div class="ed-field"><label>水消耗</label><input type="number" step="any" id="f水消耗" placeholder="如 44.4"></div>
+      <div class="ed-field"><label>电消耗</label><input type="number" step="any" id="f电消耗" placeholder="如 9474"></div>
     </div>
     <div class="ed-field">
       <label>水分（0=无料样；123标准2合格 / 考核标准10.8~11.8合格）</label>
-      <input type="number" step="any" id="fMoist" placeholder="留空=👌">
+      <input type="number" step="any" id="f水分" placeholder="留空=👌">
       <div class="hint">判定随 config.js 的 waterStandard 切换：123标准（0自动≤5时/1强制）2合格、&lt;2偏干、&gt;2偏潮；考核标准（2）10.8~11.8合格、&lt;10.8偏干、&gt;11.8偏潮；0=无料样</div>
     </div>
     <div class="ed-msg" id="editMsg"></div>
@@ -268,19 +268,7 @@
   'use strict';
 
   var $ = function (id) { return document.getElementById(id); };
-  // 【守卫】DataBridge 若因任何原因未就绪，给一套空实现顶上，
-  // 避免后面 13 个按钮绑定因一个 null 全部中断（"所有按钮失效"的放大器）。
-  var DB = window.DataBridge || (function () {
-    var noop = function () { return []; };
-    return {
-      getData: noop, addRecord: noop, updateRecord: noop, deleteRecord: noop,
-      persist: noop, clearAll: noop, clearAllData: noop, resetToFactory: noop,
-      exportJS: function () { return ''; }, exportJSON: function () { return '[]'; },
-      parseImport: function () { return []; }, importText: function () { return { added: 0, updated: 0, skipped: 0, total: 0 }; },
-      stats: function () { return { total: 0 }; }, storageInfo: function () { return {}; },
-      FIELDS: [], NUM_FIELDS: []
-    };
-  })();
+  var DB = window.DataBridge;
   var editIndex = -1;   // -1 = 新增，>=0 = 编辑第几条
   var teams = (typeof REPORT_CONFIG !== 'undefined' && REPORT_CONFIG.teams) ? REPORT_CONFIG.teams : ['甲班','乙班','丙班','丁班'];
 
@@ -289,10 +277,9 @@
     el.textContent = text || '';
     if (!text) el.className = 'ed-msg';
   }
-  function val(id) { var e = $(id); return e ? e.value.trim() : ''; }
+  function val(id) { return $(id).value.trim(); }
   function numOrNull(id) {
-    var e = $(id); if (!e) return null;
-    var v = e.value.trim();
+    var v = $(id).value.trim();
     if (v === '') return null;
     var n = parseFloat(v);
     return isNaN(n) ? null : n;
@@ -394,26 +381,26 @@
   /* ---------- 编辑弹窗 ---------- */
   function openEdit(idx) {
     editIndex = idx;
-    var sel = $('fTeam');
+    var sel = $('f班组');
     sel.innerHTML = teams.map(function (t) { return '<option>' + t + '</option>'; }).join('');
     if (idx >= 0) {
       var r = DB.getData()[idx];
       $('editTitle').textContent = '编辑记录';
-      $('fDate').value = r.日期 || '';
+      $('f日期').value = r.日期 || '';
       sel.value = r.班组 || teams[0];
-      $('fType').value = r.类型 || '正常';
-      $('fSteam').value = r.蒸汽消耗 === null ? '' : r.蒸汽消耗;
-      $('fSyrup').value = r.糖浆加量 === null ? '' : r.糖浆加量;
-      $('fWater').value = r.水消耗 === null ? '' : r.水消耗;
-      $('fElec').value = r.电消耗 === null ? '' : r.电消耗;
-      $('fMoist').value = r.水分 === null ? '' : r.水分;
+      $('f类型').value = r.类型 || '正常';
+      $('f蒸汽消耗').value = r.蒸汽消耗 === null ? '' : r.蒸汽消耗;
+      $('f糖浆加量').value = r.糖浆加量 === null ? '' : r.糖浆加量;
+      $('f水消耗').value = r.水消耗 === null ? '' : r.水消耗;
+      $('f电消耗').value = r.电消耗 === null ? '' : r.电消耗;
+      $('f水分').value = r.水分 === null ? '' : r.水分;
     } else {
       $('editTitle').textContent = '新增记录';
       var d = new Date();
-      $('fDate').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+      $('f日期').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
       sel.value = teams[0];
-      $('fType').value = '正常';
-      ['fSteam','fSyrup','fWater','fElec','fMoist'].forEach(function (id) { $(id).value = ''; });
+      $('f类型').value = '正常';
+      ['f蒸汽消耗','f糖浆加量','f水消耗','f电消耗','f水分'].forEach(function (id) { $(id).value = ''; });
     }
     msg($('editMsg'), '');
     $('editMask').style.display = 'flex';
@@ -421,17 +408,14 @@
 
   function closeEdit() { $('editMask').style.display = 'none'; }
 
-  $('btnAdd').addEventListener('click', function () {
-    try { openEdit(-1); }
-    catch (err) { alert('新增打开失败：' + (err && err.message ? err.message : err)); }
-  });
+  $('btnAdd').addEventListener('click', function () { openEdit(-1); });
   $('btnEditCancel').addEventListener('click', closeEdit);
   $('editMask').addEventListener('click', function (e) { if (e.target === $('editMask')) closeEdit(); });
 
   // 类型切换：检维修自动清空消耗
-  $('fType').addEventListener('change', function () {
+  $('f类型').addEventListener('change', function () {
     if (this.value === '检维修') {
-      ['fSteam','fSyrup','fWater','fElec'].forEach(function (id) { $(id).value = ''; });
+      ['f蒸汽消耗','f糖浆加量','f水消耗','f电消耗'].forEach(function (id) { $(id).value = ''; });
     }
   });
 
@@ -441,19 +425,19 @@
     if (!s) return;
     var d = new Date();
     d.setDate(d.getDate() + parseInt(s, 10));
-    $('fDate').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+    $('f日期').value = d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
   });
 
   $('btnEditSave').addEventListener('click', function () {
     var rec = {
-      日期: val('fDate'),
-      班组: val('fTeam'),
-      类型: val('fType'),
-      蒸汽消耗: numOrNull('fSteam'),
-      糖浆加量: numOrNull('fSyrup'),
-      水消耗: numOrNull('fWater'),
-      电消耗: numOrNull('fElec'),
-      水分: numOrNull('fMoist')
+      日期: val('f日期'),
+      班组: val('f班组'),
+      类型: val('f类型'),
+      蒸汽消耗: numOrNull('f蒸汽消耗'),
+      糖浆加量: numOrNull('f糖浆加量'),
+      水消耗: numOrNull('f水消耗'),
+      电消耗: numOrNull('f电消耗'),
+      水分: numOrNull('f水分')
     };
     if (!rec.日期) { msg($('editMsg'), '请填写日期', 'err'); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(rec.日期)) { msg($('editMsg'), '日期格式应为 YYYY-MM-DD', 'err'); return; }
@@ -634,8 +618,6 @@
 
   /* ---------- 启动 ---------- */
   render();
-  // 文件数据异步拉到后自动重渲染（取代已删除的同步 XHR）
-  window.onFileDataReady = function () { try { render(); } catch (e) {} };
 })();
 </script>
 </body>
