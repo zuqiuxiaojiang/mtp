@@ -420,11 +420,6 @@ function renderAll(data) {
  *  第七部分：启动
  * ============================================================ */
 showPasswordGate().then(() => {
-  // 文件数据异步到位后（bridge.js 从 report-data.json 拉到），自动重渲染
-  window.onFileDataReady = function () {
-    try { renderAll(window.PRODUCTION_DATA || []); } catch (e) {}
-  };
-
   if (typeof PRODUCTION_DATA === 'undefined') {
     document.getElementById('app').textContent =
       '❌ data.js 未加载或格式错误，请打开 F12 控制台查看报错。';
@@ -436,6 +431,8 @@ showPasswordGate().then(() => {
     renderAll(src);
   }
 });
+
+  try { window.onFileDataReady = function () { try { if (typeof render === 'function') render(); } catch (e) {} }; } catch (e) {}
 </script>
 </body>
 </html>
