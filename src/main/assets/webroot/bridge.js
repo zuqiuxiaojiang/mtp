@@ -99,31 +99,6 @@ window.DataBridge = (function () {
   }
   function lsRemove(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
-  /* ---------- 文件存储层（优先，绕开 WebView 对回环地址 localStorage 的隔离） ----------
-   *  MT 内置浏览器每次打开页面可能是新的存储分区，localStorage 跨进消失。
-   *  这里把数据同步 POST 到本地 HTTP 服务的 report-data.json，读取时先拉文件。
-   *  文件层不可用时自动回落到 localStorage，保证任何环境都能用。 */
-  var API_DATA = '/api/data';
-  var _fileOK = true;           // 文件层是否可用（一次失败后降级）
-  var _loadedFrom = 'factory'; // 数据来源标记：file / ls / factory
-
-  function fileLoadSync() {
-    // 同步 XHR 在 MT WebView 会抛异常并中断整个脚本，已禁用；改由 fileLoadAsync 异步拉取
-    return null;
-  }
-
-function fileSave(arr) {
-    // 异步写文件，不阻塞 UI；失败则降级到 localStorage（persist 里已写）
-    if (!_fileOK) return false;
-    try {
-      var x = new XMLHttpRequest();
-      x.open('POST', API_DATA, true);
-      x.setRequestHeader('Content-Type', 'application/json; charset=UTF-8');
-      x.send(JSON.stringify(arr || []));
-      return true;
-    } catch (e) { _fileOK = false; return false; }
-  }
-
   /* ---------- 初始化 ---------- */
 
   // 启动：localStorage 有存档用存档，否则用出厂数据
@@ -132,28 +107,6 @@ function fileSave(arr) {
     var cur = factoryData();
     var curSig = sigOf(cur);
     var saved = lsGet(STORE_KEY);
-
-    // 【文件层优先】本地 JSON 文件有数据就用它（跨页面/重进都在）
-    var fileData = fileLoadSync();
-    if (fileData && fileData.length) {
-      _data = fileData.map(normalize);
-      _loadedFrom = 'file';
-      lsSet(SIG_KEY, curSig);
-      lsRemove(CLEAR_KEY);
-      syncGlobal();
-      // 顺手把文件数据回写一份到 localStorage，双保险
-      lsSet(STORE_KEY, _data);
-      return _data;
-    }
-    // 文件存在但为空数组（用户主动清空过）→ 保持空，不回落出厂
-    if (fileData && fileData.length === 0) {
-      _data = [];
-      _loadedFrom = 'file';
-      lsSet(SIG_KEY, curSig);
-      lsRemove(CLEAR_KEY);
-      syncGlobal();
-      return _data;
-    }
 
     // 出厂快照自愈：旧版首次启动把当时的 data.js 钉进 localStorage，
     // 之后 data.js 增补数据也读不到，"清空/复位"总是回到旧条数。
@@ -165,11 +118,8 @@ function fileSave(arr) {
     if (ss && ss !== curSig) { saved = null; }
     if (!ss && lsGet(CLEAR_KEY) && !saved) { _data = []; persist(); return _data; }
     _data = (saved && saved.length) ? saved.map(normalize) : cur.map(normalize);
-    _loadedFrom = (saved && saved.length) ? 'ls' : 'factory';
     lsSet(SIG_KEY, curSig);
     lsRemove(CLEAR_KEY);
-    // 首次（文件还没有）：把当前数据落一份到文件，后续就以文件为准
-    fileSave(_data);
     syncGlobal();
     return _data;
   }
@@ -183,7 +133,6 @@ function fileSave(arr) {
       var n = list.length;
       var head = n ? ((list[0]['日期'] || '') + '|' + (list[0]['班组'] || '')) : '';
       var tail = n > 1 ? ((list[n - 1]['日期'] || '') + '|' + (list[n - 1]['班组'] || '')) : '';
-      return n + ':' + head + ':' + tail;
     } catch (e) { return '0:'; }
   }
 
@@ -256,8 +205,9 @@ function fileSave(arr) {
       // 有任何成功写入（导入/新增/复位）→ 解除“清空标记”，否则重启会被当成清空态
       try { localStorage.removeItem(CLEAR_KEY); } catch (e0) {}
     }
-    // 【文件层】同步落盘到私有 JSON（主持久化通道，跨重进不丢）
-    fileSave(_data);
+    // 广播给同源其他页面（报表页收到后自动重绘）
+    try { if (typeof localStorage !== 'undefined' && localStorage.setItem)
+      localStorage.setItem('__data_version', String(Date.now())); } catch (e1) {}
     if (!ok && !_storeWarned) {
       _storeWarned = true;
       var kb = 0;
