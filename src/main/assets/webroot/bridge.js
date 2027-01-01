@@ -105,30 +105,27 @@ window.DataBridge = (function () {
    *  文件层不可用时自动回落到 localStorage，保证任何环境都能用。 */
   var API_DATA = '/api/data';
   var _fileOK = true;           // 文件层是否可用（一次失败后降级）
-  var _loadedFrom = 'factory'; // 数据来源标记: file / ls / factory
-  var _fileLoaded = false;     // 文件异步数据是否已回填
+  var _loadedFrom = 'factory'; // 数据来源标记：file / ls / factory
 
-  // 【关键】MT 内置 WebView 禁止同步 XHR，同步请求会直接抛异常并中断 init，
-  // 导致 window.DataBridge 建不起来、页面所有按钮失效。因此这里【只用异步】，
-  // 页面先用 localStorage/出厂数据秒开，文件数据到位后再异步回填+刷新。
   function fileLoadAsync(cb) {
-    if (!_fileOK) return;
+    // 异步拉文件数据（同步 XHR 会被 WebView 拦截并抛异常，导致整个
+    // DataBridge 建不起来、页面按钮全部失效），所以只走异步。
+    if (!_fileOK) { cb(null); return; }
     try {
       var x = new XMLHttpRequest();
-      x.open('GET', API_DATA, true); // 异步
+      x.open('GET', API_DATA, true);
       x.onreadystatechange = function () {
         if (x.readyState !== 4) return;
         try {
           if (x.status >= 200 && x.status < 300) {
             var arr = JSON.parse(x.responseText || '[]');
             cb(Array.isArray(arr) ? arr : null);
-          } else {
-            cb(null);
-          }
-        } catch (e2) { cb(null); }
+          } else { cb(null); }
+        } catch (e) { cb(null); }
       };
+      x.onerror = function () { _fileOK = false; cb(null); };
       x.send(null);
-    } catch (e) { _fileOK = false; }
+    } catch (e) { _fileOK = false; cb(null); }
   }
 
   function fileSave(arr) {
@@ -143,57 +140,52 @@ window.DataBridge = (function () {
     } catch (e) { _fileOK = false; return false; }
   }
 
-  // 供页面调用：文件数据异步回填完成后触发刷新回调（只回调一次）
-  function whenFileReady(cb) {
-    if (_fileLoaded) { try { cb(); } catch (e) {} return; }
-    var done = false;
-    fileLoadAsync(function (arr) {
-      _fileLoaded = true;
-      if (done) return; done = true;
-      try {
-        if (arr && arr.length) {
-          _data = arr.map(normalize);
-          _loadedFrom = 'file';
-          lsSet(STORE_KEY, _data);
-          syncGlobal();
-        } else if (arr && arr.length === 0) {
-          // 文件存在但为空（用户清空过）：以内存为准，不覆盖
-        }
-      } catch (e) {}
-      try { cb(); } catch (e2) {}
-    });
+  // 文件数据到手后调用：以文件为准覆盖当前库并刷新页面
+  function applyFileData(arr) {
+    if (!Array.isArray(arr)) return false;
+    _data = arr.map(normalize);
+    _loadedFrom = 'file';
+    lsSet(SIG_KEY, sigOf(factoryData()));
+    lsRemove(CLEAR_KEY);
+    lsSet(STORE_KEY, _data);
+    syncGlobal();
+    if (typeof window.onFileDataReady === 'function') {
+      try { window.onFileDataReady(); } catch (e) {}
+    }
+    return true;
   }
 
   /* ---------- 初始化 ---------- */
 
-  // 启动：先用 localStorage/出厂数据秒开（保证按钮立即可用），
-  // 文件数据再由 whenFileReady 异步回填。全程不抛异常。
+  // 启动：localStorage 有存档用存档，否则用出厂数据
   function init() {
-    try {
-      captureFactory();               // 先冻结合厂数据，再往下走
-      var cur = factoryData();
-      var curSig = sigOf(cur);
-      var saved = lsGet(STORE_KEY);
+    captureFactory();                 // 先冻结合厂数据，再往下走
+    var cur = factoryData();
+    var curSig = sigOf(cur);
+    var saved = lsGet(STORE_KEY);
 
-      // 出厂快照自愈
-      var snap = lsGet(FACTORY_KEY);
-      if (!snap || sigOf(snap) !== curSig) lsSet(FACTORY_KEY, cur);
+    // 【文件层】先用 localStorage/出厂数据秒开（保证按钮立刻可用），
+    // 再异步拉文件数据，到了就以文件为准并触发 window.onFileDataReady 刷新。
+    fileLoadAsync(function (fileData) {
+      if (Array.isArray(fileData)) applyFileData(fileData);
+    });
 
-      // 存档签名不符（data.js 已升级）→ 采用新的出厂数据
-      var ss = lsGet(SIG_KEY);
-      if (ss && ss !== curSig) { saved = null; }
-      if (!ss && lsGet(CLEAR_KEY) && !saved) { _data = []; syncGlobal(); return _data; }
-      _data = (saved && saved.length) ? saved.map(normalize) : cur.map(normalize);
-      _loadedFrom = (saved && saved.length) ? 'ls' : 'factory';
-      lsSet(SIG_KEY, curSig);
-      lsRemove(CLEAR_KEY);
-      syncGlobal();
-      // 首次把当前数据落一份到文件；之后文件异步回填会成为新真相来源
-      fileSave(_data);
-    } catch (e) {
-      // 任何异常都不能中断：兜底用出厂数据，保证 DataBridge 一定可用
-      try { _data = factoryData().map(normalize); syncGlobal(); } catch (e2) { _data = []; }
-    }
+    // 出厂快照自愈：旧版首次启动把当时的 data.js 钉进 localStorage，
+    // 之后 data.js 增补数据也读不到，"清空/复位"总是回到旧条数。
+    var snap = lsGet(FACTORY_KEY);
+    if (!snap || sigOf(snap) !== curSig) lsSet(FACTORY_KEY, cur);
+
+    // 存档签名不符（data.js 已升级）→ 采用新的出厂数据
+    var ss = lsGet(SIG_KEY);
+    if (ss && ss !== curSig) { saved = null; }
+    if (!ss && lsGet(CLEAR_KEY) && !saved) { _data = []; persist(); return _data; }
+    _data = (saved && saved.length) ? saved.map(normalize) : cur.map(normalize);
+    _loadedFrom = (saved && saved.length) ? 'ls' : 'factory';
+    lsSet(SIG_KEY, curSig);
+    lsRemove(CLEAR_KEY);
+    // 首次（文件还没有）：把当前数据落一份到文件，后续就以文件为准
+    if (_loadedFrom !== 'file') fileSave(_data);
+    syncGlobal();
     return _data;
   }
 
@@ -504,7 +496,7 @@ window.DataBridge = (function () {
     parseImport: parseImport,
     importText: importText,
     stats: stats,
-    whenFileReady: whenFileReady,
+    loadedFrom: function () { return _loadedFrom; },
     FIELDS: FIELDS,
     NUM_FIELDS: NUM_FIELDS
   };
