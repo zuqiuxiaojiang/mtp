@@ -47,11 +47,11 @@ dependencies {
 mtPlugin {
     pushTarget = "auto"
     pluginID = "com.a.prodreport"
-    versionCode = 1
-    versionName = "v1.0"
+    versionCode = 2
+    versionName = "v1.1"
     name = "生产消耗报表"
     description = "文本编辑器内打开生产消耗报表页面"
-    // 启用插件设置页：指向已实现的 ProdReportMenu（它同时实现了 PluginPreference）
+    // 指向实现 PluginPreference 的类，插件信息弹窗出现「设置」入口（原生录入页）
     mainPreference = "com.a.prodreport.ProdReportMenu"
     interfaces = [
         "com.a.prodreport.ProdReportMenu"
