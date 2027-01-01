@@ -467,7 +467,7 @@
   });
 
   $('btnReset').addEventListener('click', function () {
-    if (confirm('恢复成 data.js 自带数据（当前 ' + (DB && DB.getData ? DB.getData().length : 0) + ' 条将被覆盖）？\n\n将载入 ' + (DB && DB.factoryCount ? DB.factoryCount() : 0) + ' 条出厂记录。')) {
+    if (confirm('恢复成 data.js 自带数据（当前 ' + (window.DB && DB.getData ? DB.getData().length : 0) + ' 条将被覆盖）？\n\n将载入 ' + (window.DB && DB.factoryCount ? DB.factoryCount() : 0) + ' 条出厂记录。')) {
       var n = DB.resetToFactory();
       render();
       alert('已恢复为 data.js 出厂数据，共 ' + n + ' 条');
@@ -618,13 +618,6 @@
 
   /* ---------- 启动 ---------- */
   render();
-  // 文件层数据异步到位后，若与当前不同则重渲染（跨重进读到本地文件数据）
-  try {
-    window.onFileDataReady = function () { try { render(); } catch (e) {} };
-    if (false) {
-      DB.whenFileReady(function (changed) { if (changed && typeof render === 'function') render(); });
-    }
-  } catch (e) {}
 })();
 </script>
 </body>
