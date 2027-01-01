@@ -51,7 +51,8 @@ mtPlugin {
     versionName = "v1.0"
     name = "生产消耗报表"
     description = "文本编辑器内打开生产消耗报表页面"
-    // 不填 mainPreference，避免出现无关的插件设置页
+    // 原生录入页：插件信息弹窗会出现「设置」按钮，点进去是原生表单录入
+    mainPreference = "com.a.prodreport.ProdReportSettings"
     interfaces = [
         "com.a.prodreport.ProdReportMenu"
     ]
