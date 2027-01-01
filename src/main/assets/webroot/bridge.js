@@ -106,31 +106,20 @@ window.DataBridge = (function () {
   var API_DATA = '/api/data';
   var _fileOK = true;           // 文件层是否可用（一次失败后降级）
   var _loadedFrom = 'factory'; // 数据来源标记：file / ls / factory
-  var _fileReady = false;       // 异步文件拉取是否已完成
-  var _onFileReady = [];       // 拉取完成后的回调（用于重渲染）
 
-  // 【重要】绝不使用同步 XHR：MT 内置浏览器会直接抛异常，
-  // 曾导致 bridge.js 初始化中断、页面所有按钮失效。一律异步。
-  function fileLoadAsync(cb) {
-    if (!_fileOK) { if (cb) cb(null); return; }
+  function fileLoadSync() {
+    // 同步 XHR 拉文件数据；返回数组或 null。仅在 init 阶段调用（此时页面还没渲染）。
+    if (!_fileOK) return null;
     try {
       var x = new XMLHttpRequest();
-      x.open('GET', API_DATA, true); // 异步
-      x.onreadystatechange = function () {
-        if (x.readyState !== 4) return;
-        var arr = null;
-        try {
-          if (x.status >= 200 && x.status < 300) {
-            var p = JSON.parse(x.responseText || '[]');
-            arr = Array.isArray(p) ? p : null;
-          }
-        } catch (e) { arr = null; }
-        _fileReady = true;
-        if (cb) cb(arr);
-      };
-      x.onerror = function () { _fileOK = false; _fileReady = true; if (cb) cb(null); };
+      x.open('GET', API_DATA, false); // 同步：init 必须拿到再渲染
       x.send(null);
-    } catch (e) { _fileOK = false; _fileReady = true; if (cb) cb(null); }
+      if (x.status >= 200 && x.status < 300) {
+        var arr = JSON.parse(x.responseText || '[]');
+        return Array.isArray(arr) ? arr : null;
+      }
+      return null;
+    } catch (e) { _fileOK = false; return null; }
   }
 
   function fileSave(arr) {
@@ -145,23 +134,39 @@ window.DataBridge = (function () {
     } catch (e) { _fileOK = false; return false; }
   }
 
-  // 供页面调用：文件数据到位后执行回调（已到位则立即执行）
-  function whenFileReady(cb) {
-    if (_fileReady) { try { cb(); } catch (e) {} return; }
-    _onFileReady.push(cb);
-  }
-
   /* ---------- 初始化 ---------- */
 
-  // 启动：先用 localStorage/出厂数据同步渲染（保证页面与按钮立即可用），
-  // 文件数据【异步】到位后再回填覆盖并重渲染。绝不做同步 XHR。
+  // 启动：localStorage 有存档用存档，否则用出厂数据
   function init() {
     captureFactory();                 // 先冻结合厂数据，再往下走
     var cur = factoryData();
     var curSig = sigOf(cur);
     var saved = lsGet(STORE_KEY);
 
-    // 出厂快照自愈
+    // 【文件层优先】本地 JSON 文件有数据就用它（跨页面/重进都在）
+    var fileData = fileLoadSync();
+    if (fileData && fileData.length) {
+      _data = fileData.map(normalize);
+      _loadedFrom = 'file';
+      lsSet(SIG_KEY, curSig);
+      lsRemove(CLEAR_KEY);
+      syncGlobal();
+      // 顺手把文件数据回写一份到 localStorage，双保险
+      lsSet(STORE_KEY, _data);
+      return _data;
+    }
+    // 文件存在但为空数组（用户主动清空过）→ 保持空，不回落出厂
+    if (fileData && fileData.length === 0) {
+      _data = [];
+      _loadedFrom = 'file';
+      lsSet(SIG_KEY, curSig);
+      lsRemove(CLEAR_KEY);
+      syncGlobal();
+      return _data;
+    }
+
+    // 出厂快照自愈：旧版首次启动把当时的 data.js 钉进 localStorage，
+    // 之后 data.js 增补数据也读不到，"清空/复位"总是回到旧条数。
     var snap = lsGet(FACTORY_KEY);
     if (!snap || sigOf(snap) !== curSig) lsSet(FACTORY_KEY, cur);
 
@@ -173,26 +178,9 @@ window.DataBridge = (function () {
     _loadedFrom = (saved && saved.length) ? 'ls' : 'factory';
     lsSet(SIG_KEY, curSig);
     lsRemove(CLEAR_KEY);
+    // 首次（文件还没有）：把当前数据落一份到文件，后续就以文件为准
+    fileSave(_data);
     syncGlobal();
-
-    // 【文件层】异步拉取，到位后回填并通知页面重渲染（不阻塞、不抛异常）
-    fileLoadAsync(function (fileData) {
-      var changed = false;
-      if (Array.isArray(fileData)) {
-        // 文件存在（哪怕空数组）→ 以文件为准，跨重进不丢
-        _data = fileData.map(normalize);
-        _loadedFrom = 'file';
-        changed = true;
-      } else {
-        // 文件层不可用（老环境）：把当前内存数据补落一份，维持原行为
-        fileSave(_data);
-      }
-      // 执行等待回调（页面用来重渲染）
-      for (var i = 0; i < _onFileReady.length; i++) {
-        try { _onFileReady[i](changed); } catch (e) {}
-      }
-      _onFileReady.length = 0;
-    });
     return _data;
   }
 
@@ -503,7 +491,6 @@ window.DataBridge = (function () {
     parseImport: parseImport,
     importText: importText,
     stats: stats,
-    whenFileReady: whenFileReady,
     FIELDS: FIELDS,
     NUM_FIELDS: NUM_FIELDS
   };
