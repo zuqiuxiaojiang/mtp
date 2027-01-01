@@ -108,26 +108,31 @@ window.DataBridge = (function () {
   var _loadedFrom = 'factory'; // 数据来源标记：file / ls / factory
 
   function fileLoadSync() {
-    // 【已修复】MT 内置 WebView 禁止同步 XHR，同步调用会直接抛异常，
-    // 导致整个 bridge IIFE 中断、DataBridge 建不起来、页面所有按钮失效。
-    // 这里不再发请求，init 先用 localStorage/出厂数据秒开，文件数据由
-    // fileLoadAsync 异步拉到后回填（见 init 末尾）。
+    // 【已移除同步 XHR】MT 内置 WebView 会拦截同步请求并抛异常，
+    // 一旦这里抛错，整个 DataBridge 的 return {...} 执行不到，
+    // 结果就是 window.DataBridge 为 undefined、页面上所有按钮点了都没反应。
+    // 改为：init 阶段不读文件（先用 localStorage / 出厂数据秒开），
+    // 文件数据由 fileLoadAsync() 在页面渲染完成后异步拉取并回填。
     return null;
   }
 
   function fileLoadAsync(cb) {
+    // 异步拉文件数据，不阻塞、不抛异常；成功则回填并重渲染
     if (!_fileOK) { if (cb) cb(null); return; }
     try {
       var x = new XMLHttpRequest();
-      x.open('GET', API_DATA, true);   // 异步：不阻塞、不被 WebView 拦截
+      x.open('GET', API_DATA, true);
       x.onreadystatechange = function () {
         if (x.readyState !== 4) return;
-        if (x.status >= 200 && x.status < 300) {
-          var arr = JSON.parse(x.responseText || '[]');
-          cb && cb(Array.isArray(arr) ? arr : null);
-        } else { cb && cb(null); }
+        try {
+          if (x.status >= 200 && x.status < 300) {
+            var arr = JSON.parse(x.responseText || '[]');
+            cb && cb(Array.isArray(arr) ? arr : null);
+          } else {
+            cb && cb(null);
+          }
+        } catch (e2) { cb && cb(null); }
       };
-      x.onerror = function () { cb && cb(null); };
       x.send(null);
     } catch (e) { _fileOK = false; cb && cb(null); }
   }
@@ -191,24 +196,23 @@ window.DataBridge = (function () {
     // 首次（文件还没有）：把当前数据落一份到文件，后续就以文件为准
     fileSave(_data);
     syncGlobal();
-    // 【异步回填】文件数据后台拉取，到了就以文件为准并通知页面重渲染。
-    // 不阻塞初始化，按钮立即可用；这是取代同步 XHR 的关键。
-    fileLoadAsync(function (arr) {
-      try {
-        if (arr && arr.length) {
-          _data = arr.map(normalize);
-          _loadedFrom = 'file';
-          lsSet(STORE_KEY, _data);
-          lsSet(SIG_KEY, curSig);
-        } else if (arr && arr.length === 0) {
-          _data = [];
-          _loadedFrom = 'file';
-          persist();
-        }
-        syncGlobal();
-        if (typeof window.onFileDataReady === 'function') window.onFileDataReady(_data);
-      } catch (e) {}
-    });
+
+    // 【异步回填】文件数据改为渲染后再拉，避免同步 XHR 在 MT WebView 里抛异常。
+    // 拉到就以文件为准（原生设置页写入的数据在这里被页面看到）。
+    try {
+      fileLoadAsync(function (arr) {
+        try {
+          if (arr && arr.length) {
+            _data = arr.map(normalize);
+            _loadedFrom = 'file';
+            lsSet(STORE_KEY, _data);
+            lsSet(SIG_KEY, sigOf(factoryData()));
+            syncGlobal();
+          }
+          if (typeof window.onFileDataReady === 'function') window.onFileDataReady();
+        } catch (e2) {}
+      });
+    } catch (e) {}
     return _data;
   }
 
