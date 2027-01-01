@@ -23,6 +23,9 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
             "index.html", "editor.html", "bridge.js", "config.js", "data.js", "styles.css"
     };
 
+    /** 这些文件一旦存在就不再覆盖，避免把用户已保存的数据冲掉 */
+    private static final String[] KEEP_ONCE = {"data.js", "report-data.json"};
+
     private LocalHttpServer server;
 
     @Override
@@ -72,6 +75,11 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
         for (String f : FILES) {
             File out = new File(dir, f);
             if (out.exists() && out.length() > 0) continue;
+            // 用户数据文件：只要已存在就绝不覆盖（含 webroot 上级目录的数据文件）
+            if (isKeepOnce(f)) {
+                File up = new File(dir.getParentFile() != null ? dir.getParentFile() : dir, f);
+                if (up.exists() && up.length() > 0) continue;
+            }
             InputStream in = null;
             OutputStream os = null;
             try {
@@ -94,5 +102,12 @@ public class ProdReportMenu extends BaseTextEditorToolMenu {
 
     private static void closeQuietly(Closeable c) {
         if (c != null) { try { c.close(); } catch (Throwable ignored) {} }
+    }
+
+    private static boolean isKeepOnce(String name) {
+        for (int i = 0; i < KEEP_ONCE.length; i++) {
+            if (KEEP_ONCE[i].equals(name)) return true;
+        }
+        return false;
     }
 }
