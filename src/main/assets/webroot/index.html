@@ -434,5 +434,3 @@ showPasswordGate().then(() => {
 </script>
 </body>
 </html>
-// 文件数据异步拉到后自动刷新首页统计
-window.onFileDataReady = function(){ try{ if(typeof renderAll==='function') renderAll(DataBridge.getData()); }catch(e){} };
