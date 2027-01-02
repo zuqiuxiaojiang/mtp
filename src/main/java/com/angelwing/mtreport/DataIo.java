@@ -40,14 +40,21 @@ final class DataIo {
                 t = t.substring(cut);
             }
         }
-        String j = t; // 轻量校验：括号大致配对
-        int bal = 0; boolean q=false, q2=false, esc=false;
-        for (int i=0;i<t.length();i++){char c=t.charAt(i);
-          if(esc){esc=false;continue;}
-          if(c==0x5c){esc=true;continue;}
-          if(c==0x27 // 去掉结尾分号// 去掉结尾分号 !q2) q=!q; else if(c==0x22 // 去掉结尾分号// 去掉结尾分号 !q) q2=!q2;
-          else if(!q && !q2){if(c==0x7b||c==0x5b)bal++;else if(c==0x7d||c==0x5d)bal--;}}
-        if(bal!=0 || (j=="" )) throw new IllegalArgumentException("文本不是完整 JSON/data.js 对象");
+        String j = t;
+        int bal = 0;
+        boolean q = false, q2 = false, esc = false;
+        for (int i = 0; i < t.length(); i++) {
+            char c = t.charAt(i);
+            if (esc) { esc = false; continue; }
+            if (c == 0x5c) { esc = true; continue; }
+            if (c == 0x27 && !q2) { q = !q; }
+            else if (c == 0x22 && !q) { q2 = !q2; }
+            else if (!q && !q2) {
+                if (c == 0x7b || c == 0x5b) bal++;
+                else if (c == 0x7d || c == 0x5d) bal--;
+            }
+        }
+        if(bal!=0 || j.trim().isEmpty()) throw new IllegalArgumentException("\u65e0\u6548\u7684 JSON/data.js \u5185\u5bb9");
         // 去掉结尾分号
         while (t.length() > 1 && (t.endsWith(";") || t.endsWith("\n") || t.endsWith("\r"))) {
             t = t.substring(0, t.length() - 1).trim();
