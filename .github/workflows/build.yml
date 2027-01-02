@@ -82,6 +82,10 @@ jobs:
             exit 1
           fi
 
+      - name: Java 语法自检（防行尾注释吞码/括号不配平）
+        run: python3 check_java_syntax.py
+        shell: bash
+
       - name: Grant execute permission for gradlew
         run: |
           if [ -f gradlew ]; then chmod +x gradlew
