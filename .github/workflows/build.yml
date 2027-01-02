@@ -69,6 +69,14 @@ jobs:
             fi
           fi
           echo "settings.gradle 顺序 OK"
+          echo "--- MT Maven 插件版本探测 ---"
+          for v in 3.0.0 2.0.0 1.0.0-alpha7; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 20 "https://maven.mt2.cn/bin/mt/plugin/bin.mt.plugin.gradle.plugin/$v/" || echo 000)"
+            echo "bin.mt.plugin $v -> HTTP $code"
+            [ "$code" = "200" ] && echo "MT_PLUGIN_VERSION_HINT=$v" && break
+          done
+          cur="$(sed -nE 's/^mtPlugin = "([^"]+)".*/\1/p' gradle/libs.versions.toml | head -1)"
+          echo "当前 libs.versions.toml 中 mtPlugin=$cur（若上面探测到的可用版本不同，请改这一行）"
           if [ "$miss" = "1" ]; then
             echo "::error::缺少 Gradle Wrapper 文件，请先在本地执行 gradle wrapper 后连同 gradlew、gradle/wrapper/ 一起提交"
             exit 1
