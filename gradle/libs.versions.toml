@@ -1,7 +1,7 @@
 [versions]
-agp = "8.1.4"
-mtPlugin = "1.0.0-alpha7"  # 如仓库无此版本，改为合集源码 libs.versions.toml 中的版本
-desugarJdkLibs = "2.0.4"
+agp = "8.13.2"
+mtPlugin = "3.0.0"  # 对齐官方 mt-plugin-v3-demo；如解析不到，去 maven.mt2.cn 看可用版本
+desugarJdkLibs = "2.1.5"
 
 [libraries]
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
