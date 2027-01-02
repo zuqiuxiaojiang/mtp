@@ -1,11 +1,11 @@
 [versions]
-agp = "8.13.2"
-mt-plugin = "1.0.0-beta6"
-desugarJdkLibs = "2.1.5"
+agp = "8.1.4"
+mtPlugin = "1.0.0-alpha7"  # 如仓库无此版本，改为合集源码 libs.versions.toml 中的版本
+desugarJdkLibs = "2.0.4"
 
 [libraries]
 desugar-jdk-libs = { module = "com.android.tools:desugar_jdk_libs", version.ref = "desugarJdkLibs" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
-mt-plugin = { id = "bin.mt.plugin", version.ref = "mt-plugin" }
+mt-plugin = { id = "bin.mt.plugin", version.ref = "mtPlugin" }
