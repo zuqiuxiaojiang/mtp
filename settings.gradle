@@ -1,24 +1,18 @@
+rootProject.name = "生产消耗报表MT插件"
+
 pluginManagement {
     repositories {
-        google {
-            content {
-                includeGroupByRegex("com\\.android.*")
-                includeGroupByRegex("com\\.google.*")
-                includeGroupByRegex("androidx.*")
-            }
-        }
-        mavenCentral()
-        gradlePluginPortal()
-        maven { url = 'https://maven.mt2.cn' }
-    }
-}
-dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-    repositories {
+        maven { url "https://maven.mt2.cn" }
         google()
         mavenCentral()
-        maven { url = 'https://maven.mt2.cn' }
+        gradlePluginPortal()
     }
 }
 
-rootProject.name = "ProdReport"
+dependencyResolutionManagement {
+    repositories {
+        maven { url "https://maven.mt2.cn" }
+        google()
+        mavenCentral()
+    }
+}
