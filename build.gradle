@@ -14,7 +14,7 @@ def javaVersion = JavaVersion.VERSION_17
 
 android {
     namespace = 'com.angelwing.mtreport'
-    compileSdk = 34
+    compileSdk = 36
 
     defaultConfig {
         //noinspection ExpiredTargetSdkVersion
