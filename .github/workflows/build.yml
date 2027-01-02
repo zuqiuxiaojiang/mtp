@@ -1,34 +1,104 @@
 name: Build MT Plugin
+
 on:
   push:
     branches: [ main, master ]
-    tags: [ 'v*' ]
+    paths-ignore: [ '**.md', 'docs/**' ]
+  pull_request:
   workflow_dispatch:
+
 permissions:
-  contents: write
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with: { java-version: '17', distribution: 'temurin' }
-      - uses: android-actions/setup-android@v3
-        with: { packages: 'platform-tools;platforms;android-34;build-tools;34.0.0' }
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew && ./gradlew :packageReleaseMtp --stacktrace
-      - name: Collect
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      # 不用 setup-android：新版 sdkmanager --licenses 在 CI 里会卡在交互确认导致失败
+      - name: Prepare Android SDK (preinstalled)
         run: |
-          f=$(find build/outputs/mt-plugin -name '*.mtp' | head -1)
-          [ -z "$f" ] && echo "::error::未找到 mtp" && exit 1
-          cp "$f" 生产消耗报表.mtp
-          sha256sum 生产消耗报表.mtp
-      - uses: actions/upload-artifact@v4
-        with: { name: 生产消耗报表-mtp, path: 生产消耗报表.mtp, retention-days: 30 }
-      - if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with: { files: 生产消耗报表.mtp, generate_release_notes: true }
+          SDK=/usr/local/lib/android/sdk
+          echo "ANDROID_HOME=$SDK" >> $GITHUB_ENV
+          echo "ANDROID_SDK_ROOT=$SDK" >> $GITHUB_ENV
+          echo "$SDK/cmdline-tools/latest/bin:$SDK/platform-tools" >> $GITHUB_PATH
+          for f in android-sdk-license android-sdk-preview-license android-googletv-license \
+                   android-sdk-arm-dbt-license google-gdk-license mips-android-sysimage-license; do
+            mkdir -p "$SDK/licenses"; echo -e "\n8933bad161af4178b1185d1a37fbf41ea5269c55\nd56f5187479451eabf01fb78af6dfcb131a6481e\n24333f8a63b6825ea9c5514f83c2829b004d1fee" > "$SDK/licenses/$f"
+          done
+          yes | sdkmanager --sdk_root=$SDK --licenses >/dev/null 2>&1 || true
+          sdkmanager --sdk_root=$SDK --version || true
+          (sdkmanager --sdk_root=$SDK --list 2>/dev/null | head -40) || true
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Show plugin repos
+        run: |
+          echo "--- settings.gradle ---"; cat settings.gradle || true
+          echo "--- gradle.properties ---"; cat gradle.properties || true
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build MTP
+        id: build
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          ./gradlew :packageReleaseMtp --no-daemon --stacktrace --info 2>&1 | tee build.log
+
+      - name: Fallback: list tasks when task name mismatches
+        if: steps.build.outcome == 'failure'
+        run: |
+          echo "::group::tasks"
+          ./gradlew :tasks --all --no-daemon 2>&1 | tail -200
+          echo "::endgroup::"
+          echo "::group::log tail"
+          tail -n 300 build.log
+          echo "::endgroup::"
+          grep -n -i -E "could not (find|resolve|determine)|could not get unknown property|plugin .* not found|Could not read script|No value has been specified|Could not find method" build.log | head -40 || true
+          exit 1
+
+      - name: Upload mtp
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: 生产消耗报表-mtp
+          path: |
+            build/outputs/mt-plugin/*.mtp
+            report/build/outputs/mt-plugin/*.mtp
+          if-no-files-found: error
+
+      - name: Upload build log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: 生产消耗报表-mtp, path: mtp }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: mtp/**/*.mtp
