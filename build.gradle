@@ -13,7 +13,7 @@ tasks.configureEach { task ->
 def javaVersion = JavaVersion.VERSION_17
 
 android {
-    namespace = 'com.a.prodreport'
+    namespace = 'com.angelwing.mtreport'
     compileSdk = 34
 
     defaultConfig {
@@ -24,36 +24,44 @@ android {
 
     buildTypes {
         release {
-            minifyEnabled false // 插件建议关闭压缩，避免接口类被裁剪导致菜单不显示
+            minifyEnabled true
             proguardFiles 'proguard-rules.pro'
         }
     }
 
     compileOptions {
-        coreLibraryDesugaringEnabled = true
-        sourceCompatibility javaVersion
+            sourceCompatibility javaVersion
         targetCompatibility javaVersion
     }
 }
 
 dependencies {
-    coreLibraryDesugaring libs.desugar.jdk.libs
-    compileOnly files("mt-api.jar")
 }
 
 /**
  * MT 插件配置
  */
 mtPlugin {
+    // 推送给哪个 MT：auto / bin.mt.plus（正式）/ bin.mt.plus.canary（测试）
     pushTarget = "auto"
-    pluginID = "com.a.prodreport"
-    versionCode = 2
-    versionName = "v1.1"
+
+    // 插件唯一 ID
+    pluginID = "com.angelwing.mtreport"
+
+    versionCode = 1
+    versionName = "v1.0"
+
+    // 名称/描述（可在 assets/strings-zh-CN.mtl 里用 {plugin_name} 本地化）
     name = "生产消耗报表"
-    description = "文本编辑器内打开生产消耗报表页面"
-    // 指向实现 PluginPreference 的类，插件信息弹窗出现「设置」入口（原生录入页）
-    mainPreference = "com.a.prodreport.ProdReportMenu"
+    description = "复刻生产消耗报表网页应用：班组消耗记录、汇总统计、工艺分与排名，支持 data.js/JSON 导入导出"
+
+    // 主设置界面（可选）
+    mainPreference = "com.angelwing.mtreport.ReportPreference"
+
+    // 对外接口：编辑器工具菜单 + 快捷功能 + 浮动菜单
     interfaces = [
-        "com.a.prodreport.ProdReportMenu"
+        "com.angelwing.mtreport.ReportToolMenu",
+        "com.angelwing.mtreport.ReportFunction",
+        "com.angelwing.mtreport.ReportFloatingMenu"
     ]
 }
