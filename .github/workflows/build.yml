@@ -50,8 +50,26 @@ jobs:
           echo "--- settings.gradle ---"; cat settings.gradle || true
           echo "--- gradle.properties ---"; cat gradle.properties || true
 
+      - name: Preflight check (wrapper & sources)
+        run: |
+          miss=0
+          for f in gradlew gradle/wrapper/gradle-wrapper.jar gradle/wrapper/gradle-wrapper.properties settings.gradle build.gradle; do
+            if [ -e "$f" ]; then echo "OK   $f"
+            else echo "MISS $f"; miss=1
+            fi
+          done
+          echo "--- 仓库根目录 ---"; ls -la
+          echo "--- src 目录 ---"; ls -R src | head -60
+          if [ "$miss" = "1" ]; then
+            echo "::error::缺少 Gradle Wrapper 文件，请先在本地执行 gradle wrapper 后连同 gradlew、gradle/wrapper/ 一起提交"
+            exit 1
+          fi
+
       - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+        run: |
+          if [ -f gradlew ]; then chmod +x gradlew
+          else echo "::error::gradlew 不存在，检查是否推错了目录层级"; exit 1
+          fi
 
       - name: Build MTP
         id: build
