@@ -1,5 +1,3 @@
-rootProject.name = "生产消耗报表MT插件"
-
 pluginManagement {
     repositories {
         maven { url "https://maven.mt2.cn" }
@@ -8,6 +6,8 @@ pluginManagement {
         gradlePluginPortal()
     }
 }
+
+rootProject.name = "生产消耗报表MT插件"
 
 dependencyResolutionManagement {
     repositories {
