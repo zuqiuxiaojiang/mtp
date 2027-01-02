@@ -1,15 +1,18 @@
 package com.angelwing.mtreport;
 
-import org.json.JSONObject;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
-import bin.mt.plugin.api.PluginContext;
-import bin.mt.plugin.api.PluginUI;
-import bin.mt.plugin.api.texteditor.BaseTextEditorFunction;
-import bin.mt.plugin.api.texteditor.TextEditor;
+import bin.mt.json.JSONObject;
+import bin.mt.plugin.api.editor.BaseTextEditorFunction;
+import bin.mt.plugin.api.editor.TextEditor;
+import bin.mt.plugin.api.ui.PluginUI;
+import bin.mt.plugin.api.ui.PluginView;
 
-/** 编辑器底部快捷功能：把选中的 JSON 或 data.js 文本导入报表并打开 */
+/** 编辑器 → 底部快捷功能「导入到生产消耗报表」 */
 public class ReportFunction extends BaseTextEditorFunction {
 
+    @NonNull
     @Override
     public String name() {
         return "导入到生产消耗报表";
@@ -17,7 +20,7 @@ public class ReportFunction extends BaseTextEditorFunction {
 
     @Override
     public boolean supportEditTextView() {
-        return true;
+        return false;
     }
 
     @Override
@@ -25,15 +28,15 @@ public class ReportFunction extends BaseTextEditorFunction {
         return false;
     }
 
+    @Nullable
     @Override
-    public void doFunction(PluginUI pluginUI, TextEditor editor, JSONObject data) {
-        int s = editor.getSelectionStart();
-        int e = editor.getSelectionEnd();
-        if (s == e) { s = 0; e = editor.length(); }
-        String text = editor.subText(s, e);
-        PluginContext ctx = pluginUI.getContext();
-        boolean ok = DataIo.importJson(ctx, text);
-        pluginUI.showToast(ok ? "导入成功，正在打开报表" : "导入失败：未识别到记录数据");
-        if (ok) ReportLauncher.open(ctx, "index.html", null);
+    public PluginView buildOptionsView(@NonNull PluginUI pluginUI, @Nullable JSONObject data) {
+        return null;
+    }
+
+    @Override
+    public void doFunction(@NonNull PluginUI pluginUI, @NonNull TextEditor editor, @Nullable JSONObject data) {
+        PluginContextHolder.set(pluginUI.getContext());
+        ReportLauncher.importText(pluginUI, editor, false);
     }
 }
