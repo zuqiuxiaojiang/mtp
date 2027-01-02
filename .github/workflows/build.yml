@@ -60,6 +60,15 @@ jobs:
           done
           echo "--- 仓库根目录 ---"; ls -la
           echo "--- src 目录 ---"; ls -R src | head -60
+          echo "--- settings.gradle 语法自检 ---"
+          if grep -qE "^\s*(rootProject|include|includeBuild|dependencyResolutionManagement|enableFeaturePreview)" settings.gradle 2>/dev/null; then
+            first="$(grep -nE "^\s*(rootProject|include|includeBuild|dependencyResolutionManagement|enableFeaturePreview)" settings.gradle | head -1)"
+            if [ "$(grep -nE "^\s*pluginManagement" settings.gradle | head -1 | cut -d: -f1)" -gt "$(echo "$first" | cut -d: -f1)" ] 2>/dev/null; then
+              echo "::error::settings.gradle 中 pluginManagement{} 必须写在所有其他语句之前（当前在第 $(grep -nE '^\s*pluginManagement' settings.gradle|head -1|cut -d: -f1) 行，而 $first）。请把 pluginManagement 块移到文件最顶部。"
+              exit 1
+            fi
+          fi
+          echo "settings.gradle 顺序 OK"
           if [ "$miss" = "1" ]; then
             echo "::error::缺少 Gradle Wrapper 文件，请先在本地执行 gradle wrapper 后连同 gradlew、gradle/wrapper/ 一起提交"
             exit 1
